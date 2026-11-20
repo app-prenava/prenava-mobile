@@ -109,7 +109,10 @@ class AnemiaScanNotifier extends Notifier<AnemiaScanState> {
           );
         },
       );
-      final result = model.toEntity();
+      if (model.error != null && model.error!.isNotEmpty) {
+        throw Exception(model.error);
+      }
+      final result = model;
       final historyId = result.historyId;
       if (historyId != null) {
         final imageStore = ref.read(healthHistoryImageStoreProvider);

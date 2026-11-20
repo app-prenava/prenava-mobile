@@ -68,4 +68,6 @@ class AnemiaScanResultModel extends AnemiaScanResult {
       thresholdUsed: threshold,
     );
   }
+
+  AnemiaScanResult toEntity() => this;
 }
