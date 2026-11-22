@@ -36,11 +36,10 @@ class ShopOrdersState {
 }
 
 class ShopOrdersNotifier extends Notifier<ShopOrdersState> {
-  late final ShopRemoteDatasource _datasource;
+  ShopRemoteDatasource get _datasource => ref.read(shopRemoteDatasourceProvider);
 
   @override
   ShopOrdersState build() {
-    _datasource = ref.watch(shopRemoteDatasourceProvider);
     Future.microtask(() => loadAllOrders());
     return const ShopOrdersState();
   }

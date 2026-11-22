@@ -57,11 +57,10 @@ class WalletState {
 }
 
 class WalletNotifier extends Notifier<WalletState> {
-  late final WalletRemoteDatasource _datasource;
+  WalletRemoteDatasource get _datasource => ref.read(walletRemoteDatasourceProvider);
 
   @override
   WalletState build() {
-    _datasource = ref.watch(walletRemoteDatasourceProvider);
     Future.microtask(() => refreshBalance());
     return const WalletState();
   }
