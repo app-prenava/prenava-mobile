@@ -23,6 +23,8 @@ abstract class AuthRepository {
   Future<String> verifyOtp(String email, String otp);
   Future<void> resetPassword(String email, String resetToken, String password);
 
-  // Google OAuth
+  // Google OAuth & Verification
   Future<User> loginWithGoogle(String idToken);
+  Future<User> linkGoogle(String idToken);
+  Future<User> simulateGoogleLink();
 }

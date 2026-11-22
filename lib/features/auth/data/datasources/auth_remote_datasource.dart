@@ -299,4 +299,37 @@ class AuthRemoteDatasource {
       throw Exception(message ?? 'Gagal masuk dengan Google: ${e.message}');
     }
   }
+
+  Future<UserModel> linkGoogle(String idToken) async {
+    try {
+      final response = await _dio.post(
+        '/auth/link-google',
+        data: {'id_token': idToken},
+      );
+
+      if (response.statusCode == 200 && response.data != null) {
+        return UserModel.fromJson(response.data['user'] as Map<String, dynamic>);
+      }
+
+      throw Exception('Gagal menautkan akun Google');
+    } on DioException catch (e) {
+      final message = e.response?.data?['message'];
+      throw Exception(message ?? 'Gagal menautkan akun Google: ${e.message}');
+    }
+  }
+
+  Future<UserModel> simulateGoogleLink() async {
+    try {
+      final response = await _dio.post('/auth/simulate-google-link');
+
+      if (response.statusCode == 200 && response.data != null) {
+        return UserModel.fromJson(response.data['user'] as Map<String, dynamic>);
+      }
+
+      throw Exception('Gagal simulasi tautkan akun Google');
+    } on DioException catch (e) {
+      final message = e.response?.data?['message'];
+      throw Exception(message ?? 'Gagal simulasi verifikasi Google: ${e.message}');
+    }
+  }
 }

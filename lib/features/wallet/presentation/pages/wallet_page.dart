@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../auth/presentation/widgets/google_verification_modal.dart';
 import '../../../home/presentation/providers/wallet_provider.dart';
 import '../../data/models/wallet_model.dart';
 
@@ -51,6 +53,43 @@ class WalletPage extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (ref.watch(authNotifierProvider).user?.isGoogleVerified != true)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 16),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEF3C7),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFFDE68A)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.info_outline, color: Color(0xFFD97706), size: 22),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Verifikasi Google Diperlukan',
+                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF92400E)),
+                            ),
+                            SizedBox(height: 2),
+                            Text(
+                              'Tautkan akun Google untuk dapat mencairkan saldo dompet.',
+                              style: TextStyle(fontSize: 12, color: Color(0xFFB45309)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => GoogleVerificationModal.show(context),
+                        style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8)),
+                        child: const Text('Tautkan', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFD97706))),
+                      ),
+                    ],
+                  ),
+                ),
               _buildMainCard(context, ref, currencyFormat, walletState),
               const SizedBox(height: 24),
               const Text(
@@ -82,7 +121,7 @@ class WalletPage extends ConsumerWidget {
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.04),
+            color: Colors.black.withValues(alpha: 0.04),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -153,7 +192,15 @@ class WalletPage extends ConsumerWidget {
               height: 48,
               child: ElevatedButton(
                 onPressed: (state.balance >= 10000 && !state.isWithdrawing)
-                    ? () => _showWithdrawBottomSheet(context, ref, state.balance)
+                    ? () async {
+                        final authState = ref.read(authNotifierProvider);
+                        if (authState.user?.isGoogleVerified != true) {
+                          final verified = await GoogleVerificationModal.show(context);
+                          if (verified != true) return;
+                        }
+                        if (!context.mounted) return;
+                        _showWithdrawBottomSheet(context, ref, state.balance);
+                      }
                     : null,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFFFA6978),

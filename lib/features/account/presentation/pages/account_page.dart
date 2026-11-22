@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../auth/presentation/widgets/google_verification_modal.dart';
 import '../../../profile/presentation/providers/profile_providers.dart';
 import '../../../home/presentation/providers/wallet_provider.dart';
 
@@ -46,6 +47,8 @@ class AccountPage extends ConsumerWidget {
             children: [
               const SizedBox(height: 16),
               _buildUserProfileCard(context, user, profileState),
+              const SizedBox(height: 16),
+              _buildGoogleVerificationCard(context, user),
               const SizedBox(height: 24),
               _buildSectionHeader('Layanan Medis & Aktivitas'),
               const SizedBox(height: 8),
@@ -55,6 +58,104 @@ class AccountPage extends ConsumerWidget {
               const SizedBox(height: 8),
               _buildSettingsAndSupportCard(context, ref),
               const SizedBox(height: 32),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGoogleVerificationCard(BuildContext context, dynamic user) {
+    final isVerified = user?.isGoogleVerified == true;
+
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: isVerified ? const Color(0xFFA7F3D0) : const Color(0xFFFDE68A),
+        ),
+      ),
+      child: InkWell(
+        onTap: isVerified ? null : () => GoogleVerificationModal.show(context),
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: isVerified ? const Color(0xFFECFDF5) : const Color(0xFFFEF3C7),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  isVerified ? Icons.verified_user_rounded : Icons.g_mobiledata_rounded,
+                  color: isVerified ? const Color(0xFF10B981) : const Color(0xFFD97706),
+                  size: 26,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isVerified ? 'Akun Terverifikasi Google' : 'Tautkan Akun Google',
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      isVerified
+                          ? 'Akses jual-beli komunitas & tarik saldo aktif'
+                          : 'Wajib untuk jual beli maternal & pencairan saldo',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF64748B),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (isVerified)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFD1FAE5),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Text(
+                    'Aktif',
+                    style: TextStyle(
+                      color: Color(0xFF065F46),
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                )
+              else
+                ElevatedButton(
+                  onPressed: () => GoogleVerificationModal.show(context),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFFA6978),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    elevation: 0,
+                  ),
+                  child: const Text(
+                    'Tautkan',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                  ),
+                ),
             ],
           ),
         ),

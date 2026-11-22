@@ -6,6 +6,8 @@ class UserModel extends User {
     required super.name,
     required super.email,
     super.category,
+    super.authProvider,
+    super.isGoogleVerified,
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
@@ -14,12 +16,18 @@ class UserModel extends User {
     final name = json['name'] ?? json['username'] ?? 'Unknown';
     final email = json['email'] ?? '';
     final category = json['category'];
+    final authProvider = json['auth_provider']?.toString();
+    final isGoogleVerified = json['is_google_verified'] == true ||
+        authProvider == 'google' ||
+        (json['google_id'] != null && json['google_id'].toString().isNotEmpty);
 
     return UserModel(
       id: id is int ? id : int.tryParse(id.toString()) ?? 0,
       name: name.toString(),
       email: email.toString(),
       category: category?.toString(),
+      authProvider: authProvider,
+      isGoogleVerified: isGoogleVerified,
     );
   }
 
@@ -29,7 +37,8 @@ class UserModel extends User {
       'name': name,
       'email': email,
       'category': category,
+      'auth_provider': authProvider,
+      'is_google_verified': isGoogleVerified,
     };
   }
 }
-

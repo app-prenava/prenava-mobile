@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:intl/intl.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../auth/presentation/widgets/google_verification_modal.dart';
 import '../providers/shop_providers.dart';
 import '../providers/shop_order_providers.dart';
 import '../widgets/duitku_qris_dialog.dart';
@@ -547,8 +548,13 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
                           Expanded(
                             flex: 2,
                             child: ElevatedButton(
-                              onPressed: () {
+                              onPressed: () async {
                                 if (product.productId != null) {
+                                  if (authState.user?.isGoogleVerified != true) {
+                                    final verified = await GoogleVerificationModal.show(context);
+                                    if (verified != true) return;
+                                  }
+                                  if (!context.mounted) return;
                                   _showCheckoutSheet(context, product);
                                 } else {
                                   _launchUrl(product.url);

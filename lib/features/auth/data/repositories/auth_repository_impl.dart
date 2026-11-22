@@ -100,6 +100,8 @@ class AuthRepositoryImpl implements AuthRepository {
         name: user.name,
         email: user.email,
         category: user.category,
+        authProvider: user.authProvider,
+        isGoogleVerified: user.isGoogleVerified,
       );
       await _secureStore.write('cached_user', jsonEncode(model.toJson()));
     } catch (_) {}
@@ -197,6 +199,28 @@ class AuthRepositoryImpl implements AuthRepository {
       await _secureStore.write('jwt_token', loginResponse.token);
       await _saveCachedUser(loginResponse.user);
       return loginResponse.user;
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  @override
+  Future<User> linkGoogle(String idToken) async {
+    try {
+      final updatedUser = await _remoteDatasource.linkGoogle(idToken);
+      await _saveCachedUser(updatedUser);
+      return updatedUser;
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  @override
+  Future<User> simulateGoogleLink() async {
+    try {
+      final updatedUser = await _remoteDatasource.simulateGoogleLink();
+      await _saveCachedUser(updatedUser);
+      return updatedUser;
     } catch (e) {
       rethrow;
     }

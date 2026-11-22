@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../auth/presentation/widgets/google_verification_modal.dart';
 import '../../domain/entities/product.dart';
 import '../providers/shop_providers.dart';
 
@@ -146,6 +148,12 @@ class _AddEditShopPageState extends ConsumerState<AddEditShopPage> {
   }
 
   Future<void> _handleSubmit() async {
+    final authState = ref.read(authNotifierProvider);
+    if (authState.user?.isGoogleVerified != true) {
+      final verified = await GoogleVerificationModal.show(context);
+      if (verified != true) return;
+    }
+    if (!mounted) return;
     if (!_formKey.currentState!.validate()) return;
 
     // Validate photo for create
@@ -262,6 +270,44 @@ class _AddEditShopPageState extends ConsumerState<AddEditShopPage> {
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
+            if (ref.watch(authNotifierProvider).user?.isGoogleVerified != true)
+              Container(
+                margin: const EdgeInsets.only(bottom: 16),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF3C7),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFFDE68A)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.info_outline, color: Color(0xFFD97706), size: 22),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Verifikasi Google Diperlukan',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF92400E)),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Tautkan akun Google untuk dapat mempublikasikan barang jualan.',
+                            style: TextStyle(fontSize: 12, color: Color(0xFFB45309)),
+                          ),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => GoogleVerificationModal.show(context),
+                      style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8)),
+                      child: const Text('Tautkan', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFD97706))),
+                    ),
+                  ],
+                ),
+              ),
+
             // Photo Area - Grab style (minimal, tappable)
             _buildPhotoArea(),
 
