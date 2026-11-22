@@ -70,7 +70,7 @@ class ShopOrdersNotifier extends Notifier<ShopOrdersState> {
     String shippingMethod = 'COD_PMB',
     String? pickupLocation,
     String? notes,
-    String paymentMethod = 'NQ',
+    String paymentMethod = 'SP',
   }) async {
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
@@ -128,6 +128,19 @@ class ShopOrdersNotifier extends Notifier<ShopOrdersState> {
       return isPaid;
     } catch (_) {
       return false;
+    }
+  }
+
+  Future<String?> simulateSandboxPayment(String orderNumber) async {
+    try {
+      final res = await _datasource.simulateSandboxPayment(orderNumber);
+      await loadAllOrders();
+      return res['data']?['handshake_pin']?.toString();
+    } catch (e) {
+      state = state.copyWith(
+        errorMessage: e.toString().replaceAll('Exception: ', ''),
+      );
+      return null;
     }
   }
 

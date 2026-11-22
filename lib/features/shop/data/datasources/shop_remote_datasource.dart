@@ -301,7 +301,7 @@ class ShopRemoteDatasource {
     String shippingMethod = 'COD_PMB',
     String? pickupLocation,
     String? notes,
-    String paymentMethod = 'NQ',
+    String paymentMethod = 'SP',
   }) async {
     try {
       final response = await _dio.post(
@@ -385,6 +385,19 @@ class ShopRemoteDatasource {
       throw Exception('Gagal memeriksa status pembayaran');
     } on DioException catch (e) {
       throw Exception(e.response?.data['message'] ?? 'Gagal memeriksa status pembayaran');
+    }
+  }
+
+  // POST /api/v1/payment/duitku/simulate-sandbox-pay/{orderNumber} - Pemicu simulasi pembayaran sandbox
+  Future<Map<String, dynamic>> simulateSandboxPayment(String orderNumber) async {
+    try {
+      final response = await _dio.post('/v1/payment/duitku/simulate-sandbox-pay/$orderNumber');
+      if (response.statusCode == 200 && response.data != null) {
+        return response.data as Map<String, dynamic>;
+      }
+      throw Exception('Gagal memproses simulasi sandbox');
+    } on DioException catch (e) {
+      throw Exception(e.response?.data['message'] ?? 'Gagal memproses simulasi sandbox');
     }
   }
 
