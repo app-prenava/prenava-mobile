@@ -5,7 +5,9 @@ import '../providers/feature_tracker_provider.dart';
 import 'menu_grid_item.dart';
 
 class LainnyaModal extends ConsumerWidget {
-  const LainnyaModal({super.key});
+  final List<Widget>? items;
+
+  const LainnyaModal({super.key, this.items});
 
   void _navigate(
     BuildContext context,
@@ -23,6 +25,87 @@ class LainnyaModal extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final children = (items != null && items!.isNotEmpty)
+        ? items!
+        : [
+            MenuGridItem(
+              imagePath: 'assets/images/tips.png',
+              label: 'Tips & Gizi',
+              onTap: () => _navigate(
+                context,
+                ref,
+                '/tips',
+                feature: AppFeature.tips,
+              ),
+            ),
+            MenuGridItem(
+              imagePath: 'assets/images/calendar.png',
+              label: 'Janji Temu',
+              onTap: () => _navigate(
+                context,
+                ref,
+                '/appointments',
+                feature: AppFeature.appointment,
+              ),
+            ),
+            MenuGridItem(
+              icon: Icons.support_agent_rounded,
+              label: 'Tanya Bidan AI',
+              onTap: () => _navigate(
+                context,
+                ref,
+                '/maternal-rag',
+              ),
+            ),
+            MenuGridItem(
+              imagePath: 'assets/images/kunjungan.png',
+              label: 'Kunjungan ANC',
+              onTap: () => _navigate(
+                context,
+                ref,
+                '/kunjungan',
+                feature: AppFeature.kunjungan,
+              ),
+            ),
+            MenuGridItem(
+              icon: Icons.location_on_outlined,
+              label: 'Lokasi Bidan',
+              onTap: () => _navigate(
+                context,
+                ref,
+                '/bidan-map',
+              ),
+            ),
+            MenuGridItem(
+              icon: Icons.restaurant_menu_rounded,
+              label: 'Resep Nutrisi',
+              onTap: () => _navigate(
+                context,
+                ref,
+                '/stunting-food/recipes',
+              ),
+            ),
+            MenuGridItem(
+              icon: Icons.medical_information_outlined,
+              label: 'Riwayat Medis',
+              onTap: () => _navigate(
+                context,
+                ref,
+                '/health/history',
+              ),
+            ),
+            MenuGridItem(
+              imagePath: 'assets/images/stunting icon.png',
+              label: 'Skrining Anak',
+              onTap: () => _navigate(
+                context,
+                ref,
+                '/stunting/screening',
+                feature: AppFeature.stunting,
+              ),
+            ),
+          ];
+
     return Container(
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -36,7 +119,6 @@ class LainnyaModal extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Handle bar
             Center(
               child: Container(
                 margin: const EdgeInsets.only(top: 12, bottom: 16),
@@ -83,84 +165,7 @@ class LainnyaModal extends ConsumerWidget {
                 crossAxisSpacing: 6,
                 childAspectRatio: 0.85,
                 padding: EdgeInsets.zero,
-                children: [
-                  MenuGridItem(
-                    imagePath: 'assets/images/tips.png',
-                    label: 'Tips & Gizi',
-                    onTap: () => _navigate(
-                      context,
-                      ref,
-                      '/tips',
-                      feature: AppFeature.tips,
-                    ),
-                  ),
-                  MenuGridItem(
-                    imagePath: 'assets/images/calendar.png',
-                    label: 'Janji Temu',
-                    onTap: () => _navigate(
-                      context,
-                      ref,
-                      '/appointments',
-                      feature: AppFeature.appointment,
-                    ),
-                  ),
-                  MenuGridItem(
-                    icon: Icons.support_agent_rounded,
-                    label: 'Tanya Bidan AI',
-                    onTap: () => _navigate(
-                      context,
-                      ref,
-                      '/maternal-rag',
-                    ),
-                  ),
-                  MenuGridItem(
-                    imagePath: 'assets/images/kunjungan.png',
-                    label: 'Kunjungan ANC',
-                    onTap: () => _navigate(
-                      context,
-                      ref,
-                      '/kunjungan',
-                      feature: AppFeature.kunjungan,
-                    ),
-                  ),
-                  MenuGridItem(
-                    icon: Icons.location_on_outlined,
-                    label: 'Lokasi Bidan',
-                    onTap: () => _navigate(
-                      context,
-                      ref,
-                      '/bidan-map',
-                    ),
-                  ),
-                  MenuGridItem(
-                    icon: Icons.restaurant_menu_rounded,
-                    label: 'Resep Nutrisi',
-                    onTap: () => _navigate(
-                      context,
-                      ref,
-                      '/stunting-food/recipes',
-                    ),
-                  ),
-                  MenuGridItem(
-                    icon: Icons.medical_information_outlined,
-                    label: 'Riwayat Medis',
-                    onTap: () => _navigate(
-                      context,
-                      ref,
-                      '/health/history',
-                    ),
-                  ),
-                  MenuGridItem(
-                    imagePath: 'assets/images/stunting icon.png',
-                    label: 'Skrining Anak',
-                    onTap: () => _navigate(
-                      context,
-                      ref,
-                      '/stunting/screening',
-                      feature: AppFeature.stunting,
-                    ),
-                  ),
-                ],
+                children: children,
               ),
             ),
           ],

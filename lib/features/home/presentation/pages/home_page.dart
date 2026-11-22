@@ -22,8 +22,12 @@ import '../providers/wallet_provider.dart';
 import '../../../../features/local_wisdom/presentation/widgets/wisdom_checklist_section.dart';
 import '../../../pregnancy/presentation/providers/pregnancy_providers.dart';
 import '../../../pregnancy/presentation/widgets/pregnancy_onboarding_sheet.dart';
+import '../../../main/presentation/providers/main_tab_provider.dart';
+import '../../../screening/data/models/screening_models.dart';
+import '../../../screening/presentation/providers/screening_providers.dart';
 import '../widgets/meal_plan_home_widget.dart';
 import '../../../../core/widgets/ios_pwa_guide_banner.dart';
+import '../widgets/recommended_features_section.dart';
 
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
@@ -43,6 +47,7 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
   final GlobalKey _hplKey = GlobalKey();
   final GlobalKey _lainnyaKey = GlobalKey();
   final GlobalKey _foodScannerKey = GlobalKey();
+  final GlobalKey _tipsKey = GlobalKey();
 
   Timer? _autoRefreshTimer;
   static const _refreshInterval = Duration(minutes: 1);
@@ -53,8 +58,13 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    homePendingActionNotifier.addListener(_consumePendingHomeAction);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(profileNotifierProvider.notifier).loadProfile();
+      if (!ref.read(screeningNotifierProvider).isLoaded) {
+        ref.read(screeningNotifierProvider.notifier).loadLatest();
+      }
+      _consumePendingHomeAction();
     });
     _startAutoRefresh();
   }
@@ -62,8 +72,22 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
   @override
   void dispose() {
     _autoRefreshTimer?.cancel();
+    homePendingActionNotifier.removeListener(_consumePendingHomeAction);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _consumePendingHomeAction() {
+    if (!mounted) return;
+    final action = homePendingActionNotifier.value;
+    if (action == 'local_wisdom') {
+      homePendingActionNotifier.value = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _showDailyTasksBottomSheet(initialTabIndex: 2);
+        }
+      });
+    }
   }
 
   @override
@@ -91,6 +115,7 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
     ref.invalidate(popularPostsProvider);
     ref.invalidate(dailyProgressProvider);
     ref.read(profileNotifierProvider.notifier).loadProfile();
+    ref.read(screeningNotifierProvider.notifier).loadLatest();
     // Wallet uses Notifier, rebuild it
     ref.invalidate(walletProvider);
   }
@@ -121,6 +146,16 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
                 ? dailyProgress.userPoints.currentBalance
                 : dailyProgress.userPoints.lifetimePoints)
             : 0;
+        final screeningState = ref.watch(screeningNotifierProvider);
+
+        // Mandatory screening guard if user somehow enters /home without completing screening
+        if (screeningState.isLoaded && !screeningState.hasCompletedScreening) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              context.go('/screening', extra: {'isInitial': true});
+            }
+          });
+        }
 
         return Scaffold(
           backgroundColor: Colors.white,
@@ -286,13 +321,19 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
                                     ],
                                   ),
                                   const SizedBox(height: 16),
-                                  _buildMenuGrid(user?.category ?? 'umum'),
+                                  _buildMenuGrid(screeningState.latest),
                                   const SizedBox(height: 16),
                                 ],
                               ),
                             ),
-                                                        const IosPwaGuideBanner(),
+                            const IosPwaGuideBanner(),
                             _buildBidanAiQuickBanner(),
+                            if (screeningState.latest != null &&
+                                screeningState.latest!.hasCompletedScreening)
+                              RecommendedFeaturesSection(
+                                screening: screeningState.latest!,
+                                onFeatureTap: _openRecommendedFeature,
+                              ),
                             _buildPromoSection(),
                             _buildPopularPostsSection(),
                           ],
@@ -310,13 +351,14 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
 
 
 
-  void _showDailyTasksBottomSheet() {
+  void _showDailyTasksBottomSheet({int initialTabIndex = 0}) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) => DefaultTabController(
         length: 3,
+        initialIndex: initialTabIndex,
         child: DraggableScrollableSheet(
           initialChildSize: 0.65,
           minChildSize: 0.4,
@@ -408,7 +450,7 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
   }
 
   void _startTutorial(BuildContext context) {
-    ShowCaseWidget.of(context).startShowCase([
+    final keys = [
       _headerKey,
       _dailyKey,
       _olahragaKey,
@@ -419,7 +461,10 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
       _hplKey,
       _foodScannerKey,
       _lainnyaKey,
-    ]);
+    ].where((k) => k.currentContext != null).toList();
+    if (keys.isNotEmpty) {
+      ShowCaseWidget.of(context).startShowCase(keys);
+    }
   }
 
   void _handleMenuTap(
@@ -453,110 +498,252 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
     context.push(route);
   }
 
-  Widget _buildMenuGrid(String category) {
-    final List<Widget> items = [];
+  void _openRecommendedFeature(RecommendedFeatureModel feature) {
+    final tracked = appFeatureFromSlug(feature.featureSlug);
+    if (tracked != null) {
+      ref.read(featureTrackerProvider).track(tracked);
+    }
 
-    items.add(
-      Showcase(
-        key: _olahragaKey,
+    if (feature.route == 'tab:community') {
+      mainTabIndexNotifier.value = 1;
+      return;
+    }
+    if (feature.route == 'action:local_wisdom') {
+      _showDailyTasksBottomSheet(initialTabIndex: 2);
+      return;
+    }
+    if (feature.route.startsWith('/')) {
+      _handleMenuTap(feature.route);
+    }
+  }
+
+  Map<String, _HomeMenuEntry> _buildMenuCatalog() {
+    return {
+      'olahraga': _HomeMenuEntry(
+        slug: 'olahraga',
+        label: 'Rekomendasi Olahraga',
+        imagePath: 'assets/images/kunjungan.png',
         description: 'Dapatkan rekomendasi olahraga ringan yang aman.',
-        child: MenuGridItem(
-          imagePath: 'assets/images/kunjungan.png',
-          label: 'Rekomendasi Olahraga',
-          onTap: () => _handleMenuTap(
-            '/rekomendasi-olahraga',
-            requiresPregnancy: false,
-            feature: AppFeature.olahraga,
-          ),
+        showcaseKey: _olahragaKey,
+        onTap: () => _handleMenuTap(
+          '/rekomendasi-olahraga',
+          requiresPregnancy: false,
+          feature: AppFeature.olahraga,
         ),
       ),
-    );
-
-    items.add(
-      Showcase(
-        key: _anemiaKey,
+      'anemia': _HomeMenuEntry(
+        slug: 'anemia',
+        label: 'Prediksi Anemia',
+        imagePath: 'assets/images/anemia.png',
         description:
             'Deteksi indikator anemia dari foto konjungtiva mata menggunakan AI.',
-        child: MenuGridItem(
-          imagePath: 'assets/images/anemia.png',
-          label: 'Prediksi Anemia',
-          onTap: () =>
-              _handleMenuTap('/deteksi-anemia', feature: AppFeature.anemia),
-        ),
+        showcaseKey: _anemiaKey,
+        onTap: () =>
+            _handleMenuTap('/deteksi-anemia', feature: AppFeature.anemia),
       ),
-    );
-
-    items.add(
-      Showcase(
-        key: _depresiKey,
+      'depresi': _HomeMenuEntry(
+        slug: 'depresi',
+        label: 'Prediksi Depresi',
+        imagePath: 'assets/images/deteksi depresi.png',
         description:
             'Deteksi risiko depresi pasca melahirkan melalui analisis foto wajah menggunakan AI.',
-        child: MenuGridItem(
-          imagePath: 'assets/images/deteksi depresi.png',
-          label: 'Prediksi Depresi',
-          onTap: () =>
-              _handleMenuTap('/deteksi-depresi', feature: AppFeature.depresi),
-        ),
+        showcaseKey: _depresiKey,
+        onTap: () =>
+            _handleMenuTap('/deteksi-depresi', feature: AppFeature.depresi),
       ),
-    );
-
-    items.add(
-      Showcase(
-        key: _udaraKey,
+      'stunting': _HomeMenuEntry(
+        slug: 'stunting',
+        label: 'Risiko Stunting',
+        imagePath: 'assets/images/stunting icon.png',
         description: 'Dapatkan analisis risiko stunting anak menggunakan AI.',
-        child: MenuGridItem(
-          imagePath: 'assets/images/stunting icon.png',
-          label: 'Risiko Stunting',
-          onTap: () =>
-              _handleMenuTap('/stunting/history', feature: AppFeature.stunting),
-        ),
+        showcaseKey: _udaraKey,
+        onTap: () =>
+            _handleMenuTap('/stunting/history', feature: AppFeature.stunting),
       ),
-    );
-
-    items.add(
-      Showcase(
-        key: _hidrasiKey,
+      'hidrasi': _HomeMenuEntry(
+        slug: 'hidrasi',
+        label: 'Rekomendasi Hidrasi',
+        imagePath: 'assets/images/glass water.png',
         description: 'Pantau asupan air harian Anda agar tetap terhidrasi.',
-        child: MenuGridItem(
-          imagePath: 'assets/images/glass water.png',
-          label: 'Rekomendasi Hidrasi',
-          onTap: () {
-            ref.read(featureTrackerProvider).track(AppFeature.hidrasi);
-            context.push('/hydration');
-          },
-        ),
+        showcaseKey: _hidrasiKey,
+        onTap: () {
+          ref.read(featureTrackerProvider).track(AppFeature.hidrasi);
+          context.push('/hydration');
+        },
       ),
-    );
-
-    items.add(
-      Showcase(
-        key: _hplKey,
+      'kalkulator_hpl': _HomeMenuEntry(
+        slug: 'kalkulator_hpl',
+        label: 'Kalkulator HPL',
+        imagePath: 'assets/images/kalkulator hpl.png',
         description:
             'Hitung dan pantau Hari Perkiraan Lahir (HPL) serta perkembangan janin.',
-        child: MenuGridItem(
-          imagePath: 'assets/images/kalkulator hpl.png',
-          label: 'Kalkulator HPL',
-          onTap: () {
-            ref.read(featureTrackerProvider).track(AppFeature.kalkulatorHpl);
-            context.push('/pregnancy-calculator');
-          },
-        ),
+        showcaseKey: _hplKey,
+        onTap: () {
+          ref.read(featureTrackerProvider).track(AppFeature.kalkulatorHpl);
+          context.push('/pregnancy-calculator');
+        },
       ),
-    );
-
-    items.add(
-      Showcase(
-        key: _foodScannerKey,
+      'food_scanner': _HomeMenuEntry(
+        slug: 'food_scanner',
+        label: 'Isi Piringku',
+        icon: Icons.flatware_rounded,
         description: 'Scan piring makan untuk analisis kepatuhan gizi Isi Piringku & pencegahan anemia.',
-        child: MenuGridItem(
-          icon: Icons.flatware_rounded,
-          label: 'Isi Piringku',
-          onTap: () {
-            context.push('/food-scanner');
-          },
-        ),
+        showcaseKey: _foodScannerKey,
+        onTap: () {
+          context.push('/food-scanner');
+        },
       ),
-    );
+      'tips': _HomeMenuEntry(
+        slug: 'tips',
+        label: 'Tips & Gizi',
+        imagePath: 'assets/images/tips.png',
+        description: 'Tips harian untuk kesehatan ibu dan janin.',
+        showcaseKey: _tipsKey,
+        onTap: () {
+          ref.read(featureTrackerProvider).track(AppFeature.tips);
+          context.push('/tips');
+        },
+      ),
+      'maternal_rag': _HomeMenuEntry(
+        slug: 'maternal_rag',
+        label: 'Tanya Bidan AI',
+        icon: Icons.support_agent_rounded,
+        description: 'Konsultasi suara & teks dengan panduan Buku KIA Kemenkes.',
+        onTap: () {
+          context.push('/maternal-rag');
+        },
+      ),
+      'recipes': _HomeMenuEntry(
+        slug: 'recipes',
+        label: 'Resep Nutrisi',
+        icon: Icons.restaurant_menu_rounded,
+        description: 'Resep makanan bergizi untuk pencegahan anemia dan stunting.',
+        onTap: () {
+          context.push('/stunting-food/recipes');
+        },
+      ),
+      'health_history': _HomeMenuEntry(
+        slug: 'health_history',
+        label: 'Riwayat Medis',
+        icon: Icons.medical_information_outlined,
+        description: 'Lihat riwayat hasil pemeriksaan dan skrining kesehatan.',
+        onTap: () {
+          context.push('/health/history');
+        },
+      ),
+      'appointment': _HomeMenuEntry(
+        slug: 'appointment',
+        label: 'Janji Temu',
+        imagePath: 'assets/images/calendar.png',
+        description: 'Atur jadwal konsultasi kehamilan dengan bidan.',
+        onTap: () {
+          ref.read(featureTrackerProvider).track(AppFeature.appointment);
+          context.push('/appointments');
+        },
+      ),
+      'kunjungan': _HomeMenuEntry(
+        slug: 'kunjungan',
+        label: 'Catatan Kunjungan',
+        icon: Icons.assignment_rounded,
+        description: 'Catat riwayat pemeriksaan kehamilan Bunda.',
+        onTap: () {
+          ref.read(featureTrackerProvider).track(AppFeature.kunjungan);
+          context.push('/kunjungan');
+        },
+      ),
+      'bidan_map': _HomeMenuEntry(
+        slug: 'bidan_map',
+        label: 'Peta Bidan',
+        icon: Icons.location_on_rounded,
+        description: 'Temukan lokasi bidan terdekat dari tempat tinggal Bunda.',
+        onTap: () {
+          ref.read(featureTrackerProvider).track(AppFeature.bidanMap);
+          context.push('/bidan-map');
+        },
+      ),
+      'local_wisdom': _HomeMenuEntry(
+        slug: 'local_wisdom',
+        label: 'Kearifan Lokal',
+        icon: Icons.lightbulb_outline_rounded,
+        description: 'Pahami mitos vs fakta kehamilan secara medis.',
+        onTap: () {
+          ref.read(featureTrackerProvider).track(AppFeature.localWisdom);
+          _showDailyTasksBottomSheet(initialTabIndex: 2);
+        },
+      ),
+      'komunitas': _HomeMenuEntry(
+        slug: 'komunitas',
+        label: 'Komunitas Bunda',
+        icon: Icons.groups_rounded,
+        description: 'Berbagi pengalaman dan bertanya bersama sesama Bunda.',
+        onTap: () {
+          ref.read(featureTrackerProvider).track(AppFeature.komunitas);
+          mainTabIndexNotifier.value = 1;
+        },
+      ),
+    };
+  }
+
+  Widget _buildMenuGrid(ScreeningResultModel? screening) {
+    final catalog = _buildMenuCatalog();
+    const defaultOrder = [
+      'olahraga',
+      'anemia',
+      'depresi',
+      'stunting',
+      'hidrasi',
+      'kalkulator_hpl',
+      'food_scanner',
+      'tips',
+      'appointment',
+      'maternal_rag',
+      'kunjungan',
+      'bidan_map',
+      'recipes',
+      'health_history',
+      'local_wisdom',
+      'komunitas',
+    ];
+
+    final recommendedSlugs = <String>[];
+    if (screening != null && screening.hasCompletedScreening) {
+      for (final f in screening.recommendedFeatures) {
+        if (catalog.containsKey(f.featureSlug) &&
+            !recommendedSlugs.contains(f.featureSlug)) {
+          recommendedSlugs.add(f.featureSlug);
+        }
+        if (recommendedSlugs.length == 4) break;
+      }
+    }
+
+    final orderedSlugs = [
+      ...recommendedSlugs,
+      ...defaultOrder.where((slug) => !recommendedSlugs.contains(slug)),
+    ];
+
+    final primarySlugs = orderedSlugs.take(7).toList();
+    final overflowSlugs = orderedSlugs.skip(7).toList();
+
+    final List<Widget> items = primarySlugs.map((slug) {
+      final entry = catalog[slug]!;
+      final isRec = recommendedSlugs.contains(slug);
+      final tile = MenuGridItem(
+        imagePath: entry.imagePath,
+        icon: entry.icon,
+        label: entry.label,
+        isRecommended: isRec,
+        badgeText: 'Utama',
+        onTap: entry.onTap,
+      );
+      if (entry.showcaseKey != null) {
+        return Showcase(
+          key: entry.showcaseKey!,
+          description: entry.description,
+          child: tile,
+        );
+      }
+      return tile;
+    }).toList();
 
     items.add(
       Showcase(
@@ -567,11 +754,24 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
           imagePath: 'assets/images/lainnya.png',
           label: 'Menu Lainnya',
           onTap: () {
+            final overflowWidgets = overflowSlugs.map((slug) {
+              final entry = catalog[slug]!;
+              return MenuGridItem(
+                imagePath: entry.imagePath,
+                icon: entry.icon,
+                label: entry.label,
+                onTap: () {
+                  context.pop();
+                  entry.onTap();
+                },
+              );
+            }).toList();
+
             showModalBottomSheet(
               context: context,
               isScrollControlled: true,
               backgroundColor: Colors.transparent,
-              builder: (context) => const LainnyaModal(),
+              builder: (context) => LainnyaModal(items: overflowWidgets),
             );
           },
         ),
@@ -585,7 +785,7 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
         borderRadius: BorderRadius.circular(24),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
         child: GridView.count(
           crossAxisCount: 4,
           shrinkWrap: true,
@@ -898,4 +1098,24 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
       ),
     );
   }
+}
+
+class _HomeMenuEntry {
+  final String slug;
+  final String label;
+  final String? imagePath;
+  final IconData? icon;
+  final String description;
+  final GlobalKey? showcaseKey;
+  final VoidCallback onTap;
+
+  const _HomeMenuEntry({
+    required this.slug,
+    required this.label,
+    this.imagePath,
+    this.icon,
+    required this.description,
+    this.showcaseKey,
+    required this.onTap,
+  });
 }

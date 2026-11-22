@@ -7,6 +7,7 @@ import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../auth/presentation/widgets/google_verification_modal.dart';
 import '../../../profile/presentation/providers/profile_providers.dart';
 import '../../../home/presentation/providers/wallet_provider.dart';
+import '../../../screening/presentation/providers/screening_providers.dart';
 
 class AccountPage extends ConsumerWidget {
   const AccountPage({super.key});
@@ -302,6 +303,15 @@ class AccountPage extends ConsumerWidget {
           ),
           const Divider(height: 1, indent: 64, color: Color(0xFFF1F5F9)),
           _buildListItem(
+            icon: Icons.tune,
+            iconColor: const Color(0xFF7C3AED),
+            iconBgColor: const Color(0xFFF3E8FF),
+            title: 'Personalisasi & Skrining',
+            subtitle: 'Hasil skrining dan rekomendasi fitur harian',
+            onTap: () => context.push('/screening/history'),
+          ),
+          const Divider(height: 1, indent: 64, color: Color(0xFFF1F5F9)),
+          _buildListItem(
             icon: Icons.help_outline,
             iconColor: const Color(0xFF059669),
             iconBgColor: const Color(0xFFECFDF5),
@@ -406,6 +416,7 @@ class AccountPage extends ConsumerWidget {
             onPressed: () async {
               Navigator.pop(ctx);
               ref.read(profileNotifierProvider.notifier).clearProfile();
+              ref.read(screeningNotifierProvider.notifier).clear();
               await ref.read(authNotifierProvider.notifier).logout();
               if (context.mounted) {
                 context.go('/login');
