@@ -3,6 +3,8 @@ class Product {
   final int? userId;
   final String productName;
   final String price;
+  final int stock;
+  final String status;
   final String url;
   final String? photo;
   final String? description;
@@ -18,6 +20,8 @@ class Product {
     this.userId,
     required this.productName,
     required this.price,
+    this.stock = 1,
+    this.status = 'ACTIVE',
     required this.url,
     this.photo,
     this.description,
@@ -29,4 +33,3 @@ class Product {
     this.sellerName,
   });
 }
-

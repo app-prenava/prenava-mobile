@@ -21,6 +21,7 @@ class _AddEditShopPageState extends ConsumerState<AddEditShopPage> {
   final _formKey = GlobalKey<FormState>();
   final _productNameController = TextEditingController();
   final _priceController = TextEditingController();
+  final _stockController = TextEditingController(text: '1');
   final _urlController = TextEditingController();
   final _descriptionController = TextEditingController();
 
@@ -65,6 +66,7 @@ class _AddEditShopPageState extends ConsumerState<AddEditShopPage> {
     if (_isEditing) {
       _productNameController.text = widget.product!.productName;
       _priceController.text = widget.product!.price;
+      _stockController.text = (widget.product!.stock > 0 ? widget.product!.stock : 1).toString();
       _urlController.text = widget.product!.url;
       _descriptionController.text = widget.product!.description ?? '';
       _selectedCategorySlug = widget.product!.category;
@@ -75,6 +77,7 @@ class _AddEditShopPageState extends ConsumerState<AddEditShopPage> {
   void dispose() {
     _productNameController.dispose();
     _priceController.dispose();
+    _stockController.dispose();
     _urlController.dispose();
     _descriptionController.dispose();
     super.dispose();
@@ -200,6 +203,7 @@ class _AddEditShopPageState extends ConsumerState<AddEditShopPage> {
     final data = {
       'product_name': _productNameController.text.trim(),
       'price': _priceController.text.trim().replaceAll('.', ''),
+      'stock': int.tryParse(_stockController.text.trim()) ?? 1,
       'url': _urlController.text.trim(),
       'description': _descriptionController.text.trim(),
       if (_selectedCategorySlug != null) 'category': _selectedCategorySlug,
@@ -338,6 +342,26 @@ class _AddEditShopPageState extends ConsumerState<AddEditShopPage> {
               validator: (value) {
                 if (value == null || value.trim().isEmpty) {
                   return 'Harga wajib diisi';
+                }
+                return null;
+              },
+            ),
+
+            const SizedBox(height: 20),
+
+            // Stock
+            _buildTextField(
+              controller: _stockController,
+              label: 'Jumlah Stok (Unit)',
+              hint: 'Contoh: 1 untuk barang unik, atau 5 untuk suplemen/buku',
+              keyboardType: TextInputType.number,
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) {
+                  return 'Jumlah stok wajib diisi';
+                }
+                final parsed = int.tryParse(value.trim());
+                if (parsed == null || parsed < 1) {
+                  return 'Stok minimal adalah 1 unit';
                 }
                 return null;
               },

@@ -57,11 +57,29 @@ class _DuitkuQrisDialogState extends ConsumerState<DuitkuQrisDialog> {
   bool _isPaid = false;
   String? _currentPin;
   Timer? _pollingTimer;
+  Timer? _countdownTimer;
+  int _remainingSeconds = 15 * 60;
+
+  String get _formattedTime {
+    final minutes = _remainingSeconds ~/ 60;
+    final seconds = _remainingSeconds % 60;
+    return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+  }
 
   @override
   void initState() {
     super.initState();
     _currentPin = widget.initialPin;
+    // Countdown timer 15 menit
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) return;
+      if (_remainingSeconds > 0) {
+        setState(() => _remainingSeconds--);
+      } else {
+        timer.cancel();
+      }
+    });
+
     // Polling berkala setiap 7 detik untuk memeriksa apakah webhook/pembayaran sudah masuk
     _pollingTimer = Timer.periodic(const Duration(seconds: 7), (_) {
       if (!_isPaid && mounted) {
@@ -72,6 +90,7 @@ class _DuitkuQrisDialogState extends ConsumerState<DuitkuQrisDialog> {
 
   @override
   void dispose() {
+    _countdownTimer?.cancel();
     _pollingTimer?.cancel();
     super.dispose();
   }
@@ -258,7 +277,41 @@ class _DuitkuQrisDialogState extends ConsumerState<DuitkuQrisDialog> {
                   'Sudah termasuk biaya platform Rp 1.500',
                   style: TextStyle(fontSize: 11, color: Colors.grey),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
+
+                // Countdown Timer Badge (15 Menit)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: _remainingSeconds > 180 ? const Color(0xFFFEF3C7) : const Color(0xFFFEE2E2),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: _remainingSeconds > 180 ? const Color(0xFFFDE68A) : const Color(0xFFFECACA),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.timer_outlined,
+                        size: 14,
+                        color: _remainingSeconds > 180 ? const Color(0xFFD97706) : const Color(0xFFDC2626),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        _remainingSeconds > 0
+                            ? 'Batas Bayar: $_formattedTime'
+                            : 'Waktu Pembayaran Habis',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: _remainingSeconds > 180 ? const Color(0xFF92400E) : const Color(0xFF991B1B),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
 
                 // Local Native QR Code
                 Container(

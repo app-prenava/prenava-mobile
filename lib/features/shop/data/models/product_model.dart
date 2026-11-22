@@ -7,6 +7,8 @@ class ProductModel extends Product {
     super.userId,
     required super.productName,
     required super.price,
+    super.stock,
+    super.status,
     required super.url,
     super.photo,
     super.description,
@@ -22,11 +24,19 @@ class ProductModel extends Product {
     final rawPhoto = json['photo']?.toString();
     final photoUrl = ImageUrlHelper.normalizeImageUrl(rawPhoto);
 
+    final stockVal = json['stock'];
+    final stock = stockVal is int
+        ? stockVal
+        : (int.tryParse(stockVal?.toString() ?? '1') ?? 1);
+    final status = json['status']?.toString() ?? 'ACTIVE';
+
     return ProductModel(
       productId: json['product_id'] as int?,
       userId: json['user_id'] as int?,
       productName: json['product_name']?.toString() ?? '',
       price: json['price']?.toString() ?? '0',
+      stock: stock,
+      status: status,
       url: json['url']?.toString() ?? '',
       photo: photoUrl,
       description: json['description']?.toString(),
@@ -45,6 +55,8 @@ class ProductModel extends Product {
     final map = <String, dynamic>{
       'product_name': productName,
       'price': price,
+      'stock': stock,
+      'status': status,
       'url': url,
     };
     
