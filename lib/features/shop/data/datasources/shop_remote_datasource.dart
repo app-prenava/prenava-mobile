@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import '../../../../core/utils/cross_platform_upload.dart';
 import '../models/product_model.dart';
 import '../models/review_model.dart';
+import '../models/shop_order_model.dart';
 
 class ShopRemoteDatasource {
   final Dio _dio;
@@ -290,6 +291,112 @@ class ShopRemoteDatasource {
       }
     } on DioException catch (e) {
       throw Exception(e.response?.data['message'] ?? 'Gagal menghapus review');
+    }
+  }
+
+  // POST /api/v1/shop/orders/checkout - Checkout pesanan C2C
+  Future<Map<String, dynamic>> checkoutOrder({
+    required int productId,
+    int quantity = 1,
+    String shippingMethod = 'COD_PMB',
+    String? pickupLocation,
+    String? notes,
+    String paymentMethod = 'NQ',
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/v1/shop/orders/checkout',
+        data: {
+          'product_id': productId,
+          'quantity': quantity,
+          'shipping_method': shippingMethod,
+          if (pickupLocation != null) 'pickup_location': pickupLocation,
+          if (notes != null) 'notes': notes,
+          'payment_method': paymentMethod,
+        },
+      );
+
+      if (response.statusCode == 201 && response.data != null) {
+        return response.data as Map<String, dynamic>;
+      }
+      throw Exception('Gagal membuat pesanan');
+    } on DioException catch (e) {
+      throw Exception(e.response?.data['message'] ?? 'Gagal membuat pesanan');
+    }
+  }
+
+  // GET /api/v1/shop/orders/buyer - Pesanan yang dibeli
+  Future<List<ShopOrderModel>> getBuyerOrders() async {
+    try {
+      final response = await _dio.get('/v1/shop/orders/buyer');
+      if (response.statusCode == 200 && response.data != null) {
+        final data = response.data['data'];
+        final list = (data is Map && data['data'] is List)
+            ? data['data'] as List
+            : (data is List ? data : []);
+        return list.map((item) => ShopOrderModel.fromJson(item as Map<String, dynamic>)).toList();
+      }
+      return [];
+    } on DioException catch (e) {
+      throw Exception(e.response?.data['message'] ?? 'Gagal mengambil daftar pesanan pembeli');
+    }
+  }
+
+  // GET /api/v1/shop/orders/seller - Pesanan yang dijual
+  Future<List<ShopOrderModel>> getSellerOrders() async {
+    try {
+      final response = await _dio.get('/v1/shop/orders/seller');
+      if (response.statusCode == 200 && response.data != null) {
+        final data = response.data['data'];
+        final list = (data is Map && data['data'] is List)
+            ? data['data'] as List
+            : (data is List ? data : []);
+        return list.map((item) => ShopOrderModel.fromJson(item as Map<String, dynamic>)).toList();
+      }
+      return [];
+    } on DioException catch (e) {
+      throw Exception(e.response?.data['message'] ?? 'Gagal mengambil daftar pesanan penjual');
+    }
+  }
+
+  // POST /api/v1/shop/orders/{id}/verify-handshake - Verifikasi PIN 4 digit oleh penjual
+  Future<Map<String, dynamic>> verifyHandshakePin(dynamic orderId, String pin) async {
+    try {
+      final response = await _dio.post(
+        '/v1/shop/orders/$orderId/verify-handshake',
+        data: {'pin': pin},
+      );
+      if (response.statusCode == 200 && response.data != null) {
+        return response.data as Map<String, dynamic>;
+      }
+      throw Exception('Gagal memverifikasi PIN');
+    } on DioException catch (e) {
+      throw Exception(e.response?.data['message'] ?? 'PIN Serah Terima salah');
+    }
+  }
+
+  // GET /api/v1/payment/duitku/check-status/{orderNumber} - Cek status pembayaran QRIS Duitku
+  Future<Map<String, dynamic>> checkDuitkuPaymentStatus(String orderNumber) async {
+    try {
+      final response = await _dio.get('/v1/payment/duitku/check-status/$orderNumber');
+      if (response.statusCode == 200 && response.data != null) {
+        return response.data as Map<String, dynamic>;
+      }
+      throw Exception('Gagal memeriksa status pembayaran');
+    } on DioException catch (e) {
+      throw Exception(e.response?.data['message'] ?? 'Gagal memeriksa status pembayaran');
+    }
+  }
+
+  // POST /api/v1/shop/orders/{id}/cancel - Batalkan pesanan
+  Future<void> cancelOrder(dynamic orderId) async {
+    try {
+      final response = await _dio.post('/v1/shop/orders/$orderId/cancel');
+      if (response.statusCode != 200) {
+        throw Exception('Gagal membatalkan pesanan');
+      }
+    } on DioException catch (e) {
+      throw Exception(e.response?.data['message'] ?? 'Gagal membatalkan pesanan');
     }
   }
 }

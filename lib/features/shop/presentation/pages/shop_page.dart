@@ -7,6 +7,7 @@ import 'package:prenava_mobile/shared/widgets/feature_guide_page.dart';
 import 'package:prenava_mobile/shared/providers/guide_provider.dart';
 import '../providers/shop_providers.dart';
 import '../../domain/entities/product.dart';
+import 'shop_orders_page.dart';
 
 class ShopPage extends ConsumerStatefulWidget {
   const ShopPage({super.key});
@@ -134,7 +135,7 @@ class _ShopPageState extends ConsumerState<ShopPage> {
           // Header Section
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(16, 60, 16, 16),
+            padding: const EdgeInsets.fromLTRB(16, 50, 16, 16),
             decoration: const BoxDecoration(
               color: Color(0xFFFA6978),
               borderRadius: BorderRadius.only(
@@ -142,24 +143,49 @@ class _ShopPageState extends ConsumerState<ShopPage> {
                 bottomRight: Radius.circular(24),
               ),
             ),
-            child: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Text(
-                  'Belanja',
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
+                const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Belanja',
+                      style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                    SizedBox(height: 4),
+                    Text(
+                      'Kebutuhan Bunda & Si Kecil Ada Disini',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
                 ),
-                SizedBox(height: 4),
-                Text(
-                  'Kebutuhan Bunda & Si Kecil Ada Disini',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: Colors.white,
-                  ),
+                Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.receipt_long_outlined, color: Colors.white, size: 24),
+                      tooltip: 'Pesanan Saya',
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const ShopOrdersPage()),
+                        );
+                      },
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.account_balance_wallet_outlined, color: Colors.white, size: 24),
+                      tooltip: 'Dompet Saya',
+                      onPressed: () => context.push('/wallet'),
+                    ),
+                  ],
                 ),
               ],
             ),

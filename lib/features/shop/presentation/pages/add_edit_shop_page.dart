@@ -27,11 +27,32 @@ class _AddEditShopPageState extends ConsumerState<AddEditShopPage> {
   String? _selectedCategorySlug;
 
   static const List<Map<String, String>> _categories = [
-    {'label': 'Vitamin', 'slug': 'vitamin'},
-    {'label': 'Makanan', 'slug': 'makanan'},
-    {'label': 'Peralatan Bayi', 'slug': 'peralatan_bayi'},
-    {'label': 'Kesehatan', 'slug': 'kesehatan'},
-    {'label': 'Lainnya', 'slug': 'lainnya'},
+    {'label': 'Pakaian Hamil & Menyusui', 'slug': 'Pakaian Hamil'},
+    {'label': 'Nutrisi & Suplemen Ibu', 'slug': 'Nutrisi & Suplemen'},
+    {'label': 'Perlengkapan Bayi & Anak', 'slug': 'Perlengkapan Bayi'},
+    {'label': 'Pompa ASI & Aksesoris', 'slug': 'Pompa ASI & Aksesoris'},
+    {'label': 'Buku & Edukasi Parenting', 'slug': 'Edukasi & Parenting'},
+    {'label': 'Lainnya', 'slug': 'Lainnya'},
+  ];
+
+  static const List<String> _forbiddenKeywords = [
+    'transfer langsung',
+    'tanpa rekber',
+    'wa ke',
+    'hubungi wa',
+    'chat wa',
+    '081',
+    '082',
+    '083',
+    '085',
+    '087',
+    '088',
+    '089',
+    'slot',
+    'pinjol',
+    'judi',
+    'pulsa',
+    'crypto',
   ];
 
   @override
@@ -136,6 +157,36 @@ class _AddEditShopPageState extends ConsumerState<AddEditShopPage> {
         ),
       );
       return;
+    }
+
+    // Anti-scam keyword filter
+    final combinedText = '${_productNameController.text} ${_descriptionController.text}'.toLowerCase();
+    for (final word in _forbiddenKeywords) {
+      if (combinedText.contains(word)) {
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Row(
+              children: [
+                Icon(Icons.shield_outlined, color: Colors.red),
+                SizedBox(width: 8),
+                Text('Peringatan Keamanan', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              ],
+            ),
+            content: const Text(
+              'Demi perlindungan bersama, seluruh transaksi di etalase komunitas Prenava diwajibkan menggunakan Rekber Escrow QRIS Duitku. Dilarang mencantumkan nomor kontak pribadi/ajakan transfer langsung di luar aplikasi.',
+              style: TextStyle(fontSize: 13, height: 1.4),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Saya Mengerti'),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
     }
 
     final data = {

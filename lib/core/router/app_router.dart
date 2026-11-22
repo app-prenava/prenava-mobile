@@ -32,7 +32,7 @@ import '../../features/settings/presentation/pages/settings_page.dart';
 import '../../features/shop/presentation/pages/add_edit_shop_page.dart';
 
 import '../../features/shop/presentation/pages/shop_detail_page.dart';
-
+import '../../features/shop/presentation/pages/shop_orders_page.dart';
 import '../../features/shop/presentation/providers/shop_providers.dart';
 
 import '../../features/community/presentation/pages/community_detail_page.dart';
@@ -288,17 +288,16 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
 
       GoRoute(
-
         path: '/shop/detail/:id',
-
         builder: (context, state) {
-
           final productId = state.pathParameters['id']!;
-
           return ShopDetailPage(productId: productId);
-
         },
-
+      ),
+      GoRoute(
+        path: '/shop/orders',
+        name: 'shop-orders',
+        builder: (context, state) => const ShopOrdersPage(),
       ),
 
       GoRoute(
