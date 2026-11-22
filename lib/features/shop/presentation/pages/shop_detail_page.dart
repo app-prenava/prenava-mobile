@@ -276,7 +276,6 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
       ),
     );
   }
-  }
 
   @override
   Widget build(BuildContext context) {
