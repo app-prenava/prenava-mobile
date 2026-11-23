@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import '../../../../shared/services/location_service.dart';
+import '../../../../shared/services/region_service.dart';
 import '../providers/profile_providers.dart';
 import '../widgets/profile_photo_picker.dart';
 
@@ -40,6 +42,21 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
   String? _selectedImagePath;
   DateTime? _selectedDate;
 
+  // Regional & GPS Selection
+  String? _provinceCode;
+  String? _regencyCode;
+  String? _districtCode;
+  double? _lat;
+  double? _lng;
+  bool _isFetchingLocation = false;
+
+  List<RegionItem> _provinces = [];
+  List<RegionItem> _regencies = [];
+  List<RegionItem> _districts = [];
+  bool _loadingProvinces = false;
+  bool _loadingRegencies = false;
+  bool _loadingDistricts = false;
+
   final _golonganDarahOptions = ['A', 'B', 'AB', 'O', 'Belum Tahu'];
   final _statusKandunganOptions = ['Hamil', 'Menyusui', 'Program Hamil'];
   final _pendapatanOptions = [
@@ -56,7 +73,7 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
   }
 
   void _loadProfileData() {
-    Future.microtask(() {
+    Future.microtask(() async {
       final profileState = ref.read(profileNotifierProvider);
       final profile = profileState.profile;
 
@@ -72,24 +89,145 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
           _kotaController.text = profile.kota ?? '';
           _kecamatanController.text = profile.kecamatan ?? '';
 
-          _selectedGolonganDarah = _golonganDarahOptions.contains(profile.golonganDarah)
-              ? profile.golonganDarah
-              : null;
-          _selectedStatusKandungan = _statusKandunganOptions.contains(profile.statusKandungan)
-              ? profile.statusKandungan
-              : null;
-          _selectedPendapatanKeluarga = _pendapatanOptions.contains(profile.pendapatanKeluarga)
-              ? profile.pendapatanKeluarga
-              : null;
+          _selectedGolonganDarah =
+              _golonganDarahOptions.contains(profile.golonganDarah)
+                  ? profile.golonganDarah
+                  : null;
+          _selectedStatusKandungan =
+              _statusKandunganOptions.contains(profile.statusKandungan)
+                  ? profile.statusKandungan
+                  : null;
+          _selectedPendapatanKeluarga =
+              _pendapatanOptions.contains(profile.pendapatanKeluarga)
+                  ? profile.pendapatanKeluarga
+                  : null;
 
-          if (profile.tanggalLahir != null && profile.tanggalLahir!.isNotEmpty) {
+          _provinceCode = profile.provinceCode;
+          _regencyCode = profile.regencyCode;
+          _districtCode = profile.districtCode;
+          _lat = profile.latitude;
+          _lng = profile.longitude;
+
+          if (profile.tanggalLahir != null &&
+              profile.tanggalLahir!.isNotEmpty) {
             try {
-              _selectedDate = DateFormat('yyyy-MM-dd').parse(profile.tanggalLahir!);
+              _selectedDate =
+                  DateFormat('yyyy-MM-dd').parse(profile.tanggalLahir!);
             } catch (_) {}
           }
         });
       }
+
+      await _loadInitialRegions();
     });
+  }
+
+  Future<void> _loadInitialRegions() async {
+    setState(() => _loadingProvinces = true);
+    try {
+      final service = ref.read(regionServiceProvider);
+      final provinces = await service.getProvinces();
+      List<RegionItem> regencies = [];
+      List<RegionItem> districts = [];
+
+      if (_provinceCode != null && _provinceCode!.isNotEmpty) {
+        regencies = await service.getRegencies(_provinceCode!);
+      }
+      if (_regencyCode != null && _regencyCode!.isNotEmpty) {
+        districts = await service.getDistricts(_regencyCode!);
+      }
+
+      if (mounted) {
+        setState(() {
+          _provinces = provinces;
+          _regencies = regencies;
+          _districts = districts;
+          if (!provinces.any((p) => p.code == _provinceCode)) {
+            _provinceCode = null;
+          }
+          if (!regencies.any((r) => r.code == _regencyCode)) {
+            _regencyCode = null;
+          }
+          if (!districts.any((d) => d.code == _districtCode)) {
+            _districtCode = null;
+          }
+          _loadingProvinces = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loadingProvinces = false);
+    }
+  }
+
+  Future<void> _onProvinceChanged(String? code) async {
+    setState(() {
+      _provinceCode = code;
+      _regencyCode = null;
+      _districtCode = null;
+      _regencies = [];
+      _districts = [];
+      _loadingRegencies = code != null;
+    });
+    if (code == null) return;
+    try {
+      final items = await ref.read(regionServiceProvider).getRegencies(code);
+      if (mounted) {
+        setState(() {
+          _regencies = items;
+          _loadingRegencies = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loadingRegencies = false);
+    }
+  }
+
+  Future<void> _onRegencyChanged(String? code) async {
+    setState(() {
+      _regencyCode = code;
+      _districtCode = null;
+      _districts = [];
+      _loadingDistricts = code != null;
+    });
+    if (code == null) return;
+    try {
+      final items = await ref.read(regionServiceProvider).getDistricts(code);
+      if (mounted) {
+        setState(() {
+          _districts = items;
+          _loadingDistricts = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loadingDistricts = false);
+    }
+  }
+
+  Future<void> _updateGps() async {
+    setState(() => _isFetchingLocation = true);
+    final result = await LocationService.requestAndGetCurrentLocation();
+    if (!mounted) return;
+    setState(() => _isFetchingLocation = false);
+
+    if (result.isSuccess) {
+      setState(() {
+        _lat = result.latitude;
+        _lng = result.longitude;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Koordinat GPS berhasil diperbarui'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(result.errorMessage ?? 'Gagal mengambil lokasi GPS'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
   }
 
   @override
@@ -153,11 +291,14 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
   }
 
   Future<void> _selectDate() async {
+    final now = DateTime.now();
+    final initialDate = _selectedDate ?? DateTime(now.year - 25, now.month, now.day);
+
     final picked = await showDatePicker(
       context: context,
-      initialDate: _selectedDate ?? DateTime(1998, 1, 1),
-      firstDate: DateTime(1950),
-      lastDate: DateTime.now(),
+      initialDate: initialDate,
+      firstDate: DateTime(now.year - 60),
+      lastDate: DateTime(now.year - 10),
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
@@ -173,12 +314,12 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
     );
 
     if (picked != null) {
-      final now = DateTime.now();
-      int calculatedAge = now.year - picked.year;
-      if (now.month < picked.month || (now.month == picked.month && now.day < picked.day)) {
-        calculatedAge--;
-      }
-      if (calculatedAge < 0) calculatedAge = 0;
+      final calculatedAge = now.year -
+          picked.year -
+          ((now.month < picked.month ||
+                  (now.month == picked.month && now.day < picked.day))
+              ? 1
+              : 0);
 
       setState(() {
         _selectedDate = picked;
@@ -193,7 +334,6 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
 
     final profileState = ref.read(profileNotifierProvider);
 
-    // Validate required field
     if (!profileState.hasProfile && _tanggalLahirController.text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -233,14 +373,35 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
     if (_selectedPendapatanKeluarga != null) {
       data['pendapatan_keluarga'] = _selectedPendapatanKeluarga;
     }
-    if (_provinsiController.text.isNotEmpty) {
+
+    if (_provinceCode != null) data['province_code'] = _provinceCode;
+    if (_regencyCode != null) data['regency_code'] = _regencyCode;
+    if (_districtCode != null) data['district_code'] = _districtCode;
+
+    final prov = _provinces.where((p) => p.code == _provinceCode).firstOrNull;
+    if (prov != null) {
+      data['provinsi'] = prov.name;
+    } else if (_provinsiController.text.isNotEmpty) {
       data['provinsi'] = _provinsiController.text;
     }
-    if (_kotaController.text.isNotEmpty) {
+
+    final reg = _regencies.where((r) => r.code == _regencyCode).firstOrNull;
+    if (reg != null) {
+      data['kota'] = reg.name;
+    } else if (_kotaController.text.isNotEmpty) {
       data['kota'] = _kotaController.text;
     }
-    if (_kecamatanController.text.isNotEmpty) {
+
+    final dist = _districts.where((d) => d.code == _districtCode).firstOrNull;
+    if (dist != null) {
+      data['kecamatan'] = dist.name;
+    } else if (_kecamatanController.text.isNotEmpty) {
       data['kecamatan'] = _kecamatanController.text;
+    }
+
+    if (_lat != null && _lng != null) {
+      data['lat'] = _lat;
+      data['lng'] = _lng;
     }
 
     final success = await ref.read(profileNotifierProvider.notifier).saveProfile(
@@ -340,16 +501,12 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
                     ),
                     const SizedBox(height: 20),
                     _buildSectionCard(
-                      title: 'Domisili & Kontak',
+                      title: 'Domisili & Lokasi GPS',
                       icon: Icons.location_on_outlined,
                       children: [
+                        _buildRegionSection(),
+                        const SizedBox(height: 14),
                         _buildAlamatField(),
-                        const SizedBox(height: 14),
-                        _buildProvinsiField(),
-                        const SizedBox(height: 14),
-                        _buildKotaField(),
-                        const SizedBox(height: 14),
-                        _buildKecamatanField(),
                         const SizedBox(height: 14),
                         _buildNoTeleponField(),
                       ],
@@ -407,6 +564,113 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
           ),
           const SizedBox(height: 16),
           ...children,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRegionSection() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DropdownButtonFormField<String>(
+            key: ValueKey('edit_prov_$_provinceCode'),
+            isExpanded: true,
+            initialValue: _provinceCode,
+            decoration: _buildInputDecoration(
+              'Provinsi',
+              _loadingProvinces ? 'Memuat...' : 'Pilih Provinsi',
+            ),
+            items: _provinces
+                .map(
+                  (p) => DropdownMenuItem(
+                    value: p.code,
+                    child: Text(p.name, overflow: TextOverflow.ellipsis),
+                  ),
+                )
+                .toList(),
+            onChanged: _loadingProvinces ? null : _onProvinceChanged,
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            key: ValueKey('edit_reg_${_provinceCode}_$_regencyCode'),
+            isExpanded: true,
+            initialValue: _regencyCode,
+            decoration: _buildInputDecoration(
+              'Kabupaten / Kota',
+              _loadingRegencies ? 'Memuat...' : 'Pilih Kabupaten / Kota',
+            ),
+            items: _regencies
+                .map(
+                  (r) => DropdownMenuItem(
+                    value: r.code,
+                    child: Text(r.name, overflow: TextOverflow.ellipsis),
+                  ),
+                )
+                .toList(),
+            onChanged: (_provinceCode == null || _loadingRegencies)
+                ? null
+                : _onRegencyChanged,
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            key: ValueKey('edit_dist_${_regencyCode}_$_districtCode'),
+            isExpanded: true,
+            initialValue: _districtCode,
+            decoration: _buildInputDecoration(
+              'Kecamatan',
+              _loadingDistricts ? 'Memuat...' : 'Pilih Kecamatan',
+            ),
+            items: _districts
+                .map(
+                  (d) => DropdownMenuItem(
+                    value: d.code,
+                    child: Text(d.name, overflow: TextOverflow.ellipsis),
+                  ),
+                )
+                .toList(),
+            onChanged: (_regencyCode == null || _loadingDistricts)
+                ? null
+                : (val) => setState(() => _districtCode = val),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _lat != null && _lng != null
+                      ? 'GPS: ${_lat!.toStringAsFixed(5)}, ${_lng!.toStringAsFixed(5)}'
+                      : 'GPS belum tersimpan',
+                  style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _isFetchingLocation ? null : _updateGps,
+                icon: _isFetchingLocation
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(
+                        Icons.my_location,
+                        size: 16,
+                        color: Color(0xFFFA6978),
+                      ),
+                label: const Text(
+                  'Perbarui GPS',
+                  style: TextStyle(color: Color(0xFFFA6978)),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -480,27 +744,6 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
     );
   }
 
-  Widget _buildProvinsiField() {
-    return TextFormField(
-      controller: _provinsiController,
-      decoration: _buildInputDecoration('Provinsi', 'Contoh: Jawa Barat'),
-    );
-  }
-
-  Widget _buildKotaField() {
-    return TextFormField(
-      controller: _kotaController,
-      decoration: _buildInputDecoration('Kota / Kabupaten', 'Contoh: Kota Bandung'),
-    );
-  }
-
-  Widget _buildKecamatanField() {
-    return TextFormField(
-      controller: _kecamatanController,
-      decoration: _buildInputDecoration('Kecamatan', 'Contoh: Buahbatu'),
-    );
-  }
-
   Widget _buildNoTeleponField() {
     return TextFormField(
       controller: _noTeleponController,
@@ -557,7 +800,8 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
         onPressed: isLoading ? null : _handleSubmit,
         style: ElevatedButton.styleFrom(
           backgroundColor: const Color(0xFFFA6978),
-          disabledBackgroundColor: const Color(0xFFFA6978).withValues(alpha: 0.6),
+          disabledBackgroundColor:
+              const Color(0xFFFA6978).withValues(alpha: 0.6),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
@@ -584,15 +828,29 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
     );
   }
 
-  InputDecoration _buildInputDecoration(String label, String hint, {IconData? suffixIcon}) {
+  InputDecoration _buildInputDecoration(
+    String label,
+    String hint, {
+    IconData? suffixIcon,
+    IconData? prefixIcon,
+  }) {
     return InputDecoration(
       labelText: label,
-      labelStyle: const TextStyle(fontSize: 13, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+      labelStyle: const TextStyle(
+        fontSize: 13,
+        color: Color(0xFF64748B),
+        fontWeight: FontWeight.w500,
+      ),
       hintText: hint,
       hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
       filled: true,
       fillColor: const Color(0xFFF8FAFC),
-      suffixIcon: suffixIcon != null ? Icon(suffixIcon, color: const Color(0xFF64748B), size: 20) : null,
+      prefixIcon: prefixIcon != null
+          ? Icon(prefixIcon, color: const Color(0xFF64748B), size: 20)
+          : null,
+      suffixIcon: suffixIcon != null
+          ? Icon(suffixIcon, color: const Color(0xFF64748B), size: 20)
+          : null,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),

@@ -84,6 +84,12 @@ class FakeAuthRemoteDatasource implements AuthRemoteDatasource {
 
   @override
   Future<bool> validateToken(String token) async => true;
+
+  @override
+  Future<UserModel> linkGoogle(String idToken) async => mockUser;
+
+  @override
+  Future<UserModel> simulateGoogleLink() async => mockUser;
 }
 
 void main() {

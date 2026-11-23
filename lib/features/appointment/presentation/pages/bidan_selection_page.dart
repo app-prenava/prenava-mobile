@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../../../shared/services/location_service.dart';
 import '../../domain/entities/bidan_profile.dart';
 import '../providers/appointment_providers.dart';
 
@@ -12,6 +14,94 @@ class BidanSelectionPage extends ConsumerStatefulWidget {
 }
 
 class _BidanSelectionPageState extends ConsumerState<BidanSelectionPage> {
+  final TextEditingController _searchController = TextEditingController();
+
+  double? _userLat;
+  double? _userLng;
+  double? _selectedRadiusKm = 10; // null = semua jarak
+  bool _isCheckingGps = true;
+  String? _gpsError;
+  bool _isServiceDisabled = false;
+  bool _isPermanentlyDenied = false;
+
+  static const _radiusOptions = <Map<String, dynamic>>[
+    {'label': '5 km', 'value': 5.0},
+    {'label': '10 km', 'value': 10.0},
+    {'label': '25 km', 'value': 25.0},
+    {'label': 'Semua', 'value': null},
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _initGpsAndLoadBidans();
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _initGpsAndLoadBidans() async {
+    setState(() {
+      _isCheckingGps = true;
+      _gpsError = null;
+      _isServiceDisabled = false;
+      _isPermanentlyDenied = false;
+    });
+
+    final result = await LocationService.requestAndGetCurrentLocation();
+    if (!mounted) return;
+
+    if (!result.isSuccess) {
+      setState(() {
+        _isCheckingGps = false;
+        _gpsError = result.errorMessage;
+        _isServiceDisabled = result.isServiceDisabled;
+        _isPermanentlyDenied = result.isPermanentlyDenied;
+      });
+      return;
+    }
+
+    setState(() {
+      _isCheckingGps = false;
+      _userLat = result.latitude;
+      _userLng = result.longitude;
+    });
+
+    await _fetchNearbyBidans();
+  }
+
+  Future<void> _fetchNearbyBidans() async {
+    if (_userLat == null || _userLng == null) return;
+    await ref.read(appointmentNotifierProvider.notifier).loadBidanList(
+          lat: _userLat,
+          lng: _userLng,
+          radiusKm: _selectedRadiusKm,
+          search: _searchController.text.trim(),
+        );
+  }
+
+  Future<void> _launchPhone(String phone) async {
+    if (phone.trim().isEmpty) return;
+    final uri = Uri(scheme: 'tel', path: phone.trim());
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri);
+    }
+  }
+
+  Future<void> _launchDirections(BidanProfile bidan) async {
+    final uri = Uri.parse(
+      'https://www.google.com/maps/dir/?api=1&destination=${bidan.latitude},${bidan.longitude}',
+    );
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(appointmentNotifierProvider);
@@ -19,42 +109,60 @@ class _BidanSelectionPageState extends ConsumerState<BidanSelectionPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text(
-          'Pilih PMB & Bidan',
+          'Pilih Bidan Mitra Terdekat',
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
         ),
         backgroundColor: const Color(0xFFFA6978),
         foregroundColor: Colors.white,
         elevation: 0,
+        actions: [
+          if (_userLat != null)
+            IconButton(
+              icon: const Icon(Icons.my_location),
+              tooltip: 'Perbarui GPS',
+              onPressed: _initGpsAndLoadBidans,
+            ),
+        ],
       ),
       backgroundColor: const Color(0xFFF8F9FA),
-      body: state.isLoading
-          ? const Center(
-              child: CircularProgressIndicator(color: Color(0xFFFA6978)),
-            )
-          : state.bidans.isEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.person_off, size: 64, color: Colors.grey[400]),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Belum ada dokter / bidan mitra tersedia',
-                        style: TextStyle(fontSize: 16, color: Colors.grey[600]),
+      body: _isCheckingGps
+          ? _buildGpsLoadingView()
+          : _gpsError != null
+              ? _buildGpsRequiredView()
+              : Column(
+                  children: [
+                    _buildSearchAndRadiusBar(),
+                    Expanded(
+                      child: RefreshIndicator(
+                        color: const Color(0xFFFA6978),
+                        onRefresh: _fetchNearbyBidans,
+                        child: state.isLoading
+                            ? const Center(
+                                child: CircularProgressIndicator(
+                                  color: Color(0xFFFA6978),
+                                ),
+                              )
+                            : state.bidans.isEmpty
+                                ? _buildEmptyBidansView()
+                                : ListView.builder(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      12,
+                                      16,
+                                      24,
+                                    ),
+                                    itemCount: state.bidans.length + 1,
+                                    itemBuilder: (context, index) {
+                                      if (index == 0) {
+                                        return _buildHeaderInfo();
+                                      }
+                                      return _buildBidanCard(
+                                          state.bidans[index - 1]);
+                                    },
+                                  ),
                       ),
-                    ],
-                  ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  itemCount: state.bidans.length + 1,
-                  itemBuilder: (context, index) {
-                    if (index == 0) {
-                      return _buildHeaderInfo();
-                    }
-                    final bidan = state.bidans[index - 1];
-                    return _buildBidanCard(bidan);
-                  },
+                    ),
+                  ],
                 ),
     );
   }
@@ -70,19 +178,19 @@ class _BidanSelectionPageState extends ConsumerState<BidanSelectionPage> {
           color: const Color(0xFFFA6978).withValues(alpha: 0.25),
         ),
       ),
-      child: Row(
+      child: const Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
+          Icon(
             Icons.info_outline_rounded,
             color: Color(0xFFFA6978),
             size: 22,
           ),
-          const SizedBox(width: 10),
+          SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
+              children: [
                 Text(
                   'Fasilitas Praktik Mandiri Bidan (PMB)',
                   style: TextStyle(
@@ -108,13 +216,247 @@ class _BidanSelectionPageState extends ConsumerState<BidanSelectionPage> {
     );
   }
 
+  Widget _buildGpsLoadingView() {
+    return const Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          CircularProgressIndicator(color: Color(0xFFFA6978)),
+          SizedBox(height: 16),
+          Text(
+            'Mendeteksi lokasi GPS Anda...',
+            style: TextStyle(fontSize: 15, color: Colors.black54),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGpsRequiredView() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFA6978).withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.location_off_rounded,
+                size: 56,
+                color: Color(0xFFFA6978),
+              ),
+            ),
+            const SizedBox(height: 20),
+            const Text(
+              'Izin GPS Wajib Aktif',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF2D3748),
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 10),
+            Text(
+              _gpsError ??
+                  'Aktifkan GPS untuk melihat daftar klinik bidan mitra terverifikasi terdekat di sekitar Anda.',
+              style: TextStyle(
+                fontSize: 14,
+                color: Colors.grey[700],
+                height: 1.5,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: _initGpsAndLoadBidans,
+                icon: const Icon(Icons.my_location),
+                label: const Text('Aktifkan GPS & Coba Lagi'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFFA6978),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ),
+            if (_isServiceDisabled || _isPermanentlyDenied) ...[
+              const SizedBox(height: 10),
+              TextButton(
+                onPressed: () {
+                  if (_isServiceDisabled) {
+                    LocationService.openLocationSettings();
+                  } else {
+                    LocationService.openAppSettings();
+                  }
+                },
+                child: Text(
+                  _isServiceDisabled
+                      ? 'Buka Pengaturan GPS Perangkat'
+                      : 'Buka Pengaturan Izin Aplikasi',
+                  style: const TextStyle(color: Color(0xFFFA6978)),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSearchAndRadiusBar() {
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: _searchController,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) => _fetchNearbyBidans(),
+            decoration: InputDecoration(
+              hintText: 'Cari nama klinik, bidan, atau kecamatan...',
+              prefixIcon: const Icon(Icons.search, color: Colors.grey),
+              suffixIcon: _searchController.text.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.clear, size: 18),
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() {});
+                        _fetchNearbyBidans();
+                      },
+                    )
+                  : null,
+              filled: true,
+              fillColor: Colors.grey[100],
+              contentPadding: const EdgeInsets.symmetric(vertical: 0),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide.none,
+              ),
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.radar,
+                  size: 16,
+                  color: Color(0xFFFA6978),
+                ),
+                const SizedBox(width: 6),
+                const Text(
+                  'Radius:',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black54,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ..._radiusOptions.map((opt) {
+                  final val = opt['value'] as double?;
+                  final isSelected = _selectedRadiusKm == val;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(opt['label'] as String),
+                      selected: isSelected,
+                      selectedColor:
+                          const Color(0xFFFA6978).withValues(alpha: 0.18),
+                      labelStyle: TextStyle(
+                        fontSize: 12,
+                        fontWeight:
+                            isSelected ? FontWeight.bold : FontWeight.normal,
+                        color: isSelected
+                            ? const Color(0xFFFA6978)
+                            : Colors.grey[700],
+                      ),
+                      onSelected: (_) {
+                        setState(() => _selectedRadiusKm = val);
+                        _fetchNearbyBidans();
+                      },
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyBidansView() {
+    return ListView(
+      children: [
+        const SizedBox(height: 80),
+        Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Column(
+              children: [
+                Icon(Icons.local_hospital_outlined,
+                    size: 64, color: Colors.grey[400]),
+                const SizedBox(height: 16),
+                Text(
+                  'Belum ada bidan mitra terverifikasi di radius ini',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey[700],
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Coba perluas radius pencarian ke 25 km atau pilih "Semua" untuk melihat seluruh mitra Prenava.',
+                  style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+                  textAlign: TextAlign.center,
+                ),
+                if (_selectedRadiusKm != null) ...[
+                  const SizedBox(height: 16),
+                  OutlinedButton(
+                    onPressed: () {
+                      setState(() => _selectedRadiusKm = null);
+                      _fetchNearbyBidans();
+                    },
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFFFA6978),
+                      side: const BorderSide(color: Color(0xFFFA6978)),
+                    ),
+                    child: const Text('Tampilkan Semua Mitra Terdekat'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildBidanCard(BidanProfile bidan) {
     final facilityName = bidan.pmbFacilityName;
     final addressDetail = bidan.pmbAddressDetail;
-    final operatingHours = bidan.operatingHoursLabel ??
+    final hoursText = bidan.displayOperatingHours ??
         (bidan.workingHoursStart != null && bidan.workingHoursEnd != null
             ? '${bidan.workingHoursStart} - ${bidan.workingHoursEnd} WIB'
             : 'Senin - Sabtu (08:00 - 20:00 WIB)');
+    final regionText = bidan.displayRegion;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -139,18 +481,21 @@ class _BidanSelectionPageState extends ConsumerState<BidanSelectionPage> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF0F2),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(
-                    Icons.local_hospital_rounded,
-                    color: Color(0xFFFA6978),
-                    size: 24,
-                  ),
+                CircleAvatar(
+                  radius: 24,
+                  backgroundColor:
+                      const Color(0xFFFA6978).withValues(alpha: 0.12),
+                  backgroundImage:
+                      bidan.photoUrl != null && bidan.photoUrl!.isNotEmpty
+                          ? NetworkImage(bidan.photoUrl!)
+                          : null,
+                  child: bidan.photoUrl == null || bidan.photoUrl!.isEmpty
+                      ? const Icon(
+                          Icons.local_hospital_rounded,
+                          color: Color(0xFFFA6978),
+                          size: 24,
+                        )
+                      : null,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -166,8 +511,21 @@ class _BidanSelectionPageState extends ConsumerState<BidanSelectionPage> {
                           height: 1.25,
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      Row(
+                      if (bidan.name.isNotEmpty && bidan.name != facilityName) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          bidan.name,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Colors.grey[700],
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
                         children: [
                           Container(
                             padding: const EdgeInsets.symmetric(
@@ -187,36 +545,56 @@ class _BidanSelectionPageState extends ConsumerState<BidanSelectionPage> {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFDCFCE7),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.verified_rounded,
-                                  size: 11,
-                                  color: Color(0xFF15803D),
-                                ),
-                                SizedBox(width: 3),
-                                Text(
-                                  'Mitra Resmi',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
+                          if (bidan.isVerifiedPartner)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFDCFCE7),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.verified_rounded,
+                                    size: 11,
                                     color: Color(0xFF15803D),
                                   ),
-                                ),
-                              ],
+                                  SizedBox(width: 3),
+                                  Text(
+                                    'Mitra Resmi',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFF15803D),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
+                          if (bidan.distanceKm != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFA6978)
+                                    .withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                '${bidan.distanceKm!.toStringAsFixed(1)} km',
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFFFA6978),
+                                ),
+                              ),
+                            ),
                         ],
                       ),
                     ],
@@ -227,148 +605,58 @@ class _BidanSelectionPageState extends ConsumerState<BidanSelectionPage> {
 
             const SizedBox(height: 12),
             const Divider(height: 1, color: Color(0xFFF1F5F9)),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
 
-            // Profil Tenaga Medis Bidan
-            Row(
-              children: [
-                const Icon(
-                  Icons.person_outline_rounded,
-                  size: 16,
-                  color: Color(0xFFFA6978),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  'Bidan Praktik: ',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: Colors.grey[600],
-                  ),
-                ),
-                Expanded(
-                  child: Text(
-                    bidan.name,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF334155),
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 6),
-
-            // Jam Praktik
-            Row(
-              children: [
-                Icon(
-                  Icons.schedule_rounded,
-                  size: 16,
-                  color: Colors.grey[600],
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    operatingHours,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF475569),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 6),
+            if (bidan.specialization != null &&
+                bidan.specialization!.isNotEmpty) ...[
+              _infoRow(
+                Icons.medical_services_outlined,
+                bidan.specialization!,
+                color: const Color(0xFFFA6978),
+              ),
+              const SizedBox(height: 6),
+            ],
 
             // Alamat Praktik
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.location_on_outlined,
-                  size: 16,
-                  color: Colors.grey[600],
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    addressDetail,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF475569),
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
+            _infoRow(Icons.location_on_outlined, addressDetail.isNotEmpty ? addressDetail : bidan.address),
+            if (regionText.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              _infoRow(Icons.map_outlined, regionText),
+            ],
 
-            // Layanan Unggulan / Notes
-            if (bidan.notes != null && bidan.notes!.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.medical_information_outlined,
-                    size: 16,
-                    color: Colors.grey[600],
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      bidan.notes!,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: Colors.grey[600],
-                        fontStyle: FontStyle.italic,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
+            // Jam Praktik
+            const SizedBox(height: 4),
+            _infoRow(Icons.schedule_rounded, hoursText),
+
+            // Telepon
+            if (bidan.phone.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              _infoRow(Icons.phone_outlined, bidan.phone),
+            ],
+
+            // STR / SIP
+            if (bidan.strNumber != null && bidan.strNumber!.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              _infoRow(
+                Icons.badge_outlined,
+                'STR: ${bidan.strNumber}${bidan.sipNumber != null && bidan.sipNumber!.isNotEmpty ? ' • SIP: ${bidan.sipNumber}' : ''}',
               ),
             ],
 
-            // Jarak / Rating
+            // Layanan Unggulan / Notes
+            if (bidan.notes != null && bidan.notes!.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              _infoRow(
+                Icons.medical_information_outlined,
+                bidan.notes!,
+                color: Colors.grey[700],
+              ),
+            ],
+
+            // Rating
             const SizedBox(height: 8),
             Row(
               children: [
-                if (bidan.distanceKm != null) ...[
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.near_me_outlined,
-                          size: 12,
-                          color: Color(0xFF475569),
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '${bidan.distanceKm!.toStringAsFixed(1)} km',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF475569),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
                 const Icon(Icons.star_rounded, size: 16, color: Colors.amber),
                 const SizedBox(width: 3),
                 Text(
@@ -391,9 +679,48 @@ class _BidanSelectionPageState extends ConsumerState<BidanSelectionPage> {
               ],
             ),
 
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
 
-            // Tombol Aksi
+            // Tombol Aksi: Telepon, Rute, dan Pilih
+            Row(
+              children: [
+                if (bidan.phone.isNotEmpty)
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _launchPhone(bidan.phone),
+                      icon: const Icon(Icons.call, size: 15),
+                      label: const Text('Telepon', style: TextStyle(fontSize: 12)),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.grey[800],
+                        side: BorderSide(color: Colors.grey[300]!),
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (bidan.phone.isNotEmpty) const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _launchDirections(bidan),
+                    icon: const Icon(Icons.directions, size: 15),
+                    label: const Text('Rute', style: TextStyle(fontSize: 12)),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.grey[800],
+                      side: BorderSide(color: Colors.grey[300]!),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 8),
+
             SizedBox(
               width: double.infinity,
               child: ElevatedButton.icon(
@@ -422,6 +749,26 @@ class _BidanSelectionPageState extends ConsumerState<BidanSelectionPage> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _infoRow(IconData icon, String text, {Color? color}) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 16, color: color ?? Colors.grey[600]),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: 12,
+              color: color ?? Colors.grey[700],
+              fontWeight: color != null ? FontWeight.w600 : FontWeight.normal,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
