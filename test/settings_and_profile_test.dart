@@ -123,7 +123,7 @@ void main() {
 
       // Verify Section Cards
       expect(find.text('Data Medis & Kehamilan'), findsOneWidget);
-      expect(find.text('Domisili & Kontak'), findsOneWidget);
+      expect(find.text('Domisili & Lokasi GPS'), findsOneWidget);
       expect(find.text('Informasi Sosial & Ekonomi'), findsOneWidget);
 
       // Verify Fields exist
@@ -134,7 +134,7 @@ void main() {
 
       expect(find.text('Alamat Lengkap'), findsOneWidget);
       expect(find.text('Provinsi'), findsOneWidget);
-      expect(find.text('Kota / Kabupaten'), findsOneWidget);
+      expect(find.text('Kabupaten / Kota'), findsOneWidget);
       expect(find.text('Kecamatan'), findsOneWidget);
       expect(find.text('Nomor Telepon / WhatsApp'), findsOneWidget);
 
