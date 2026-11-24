@@ -42,8 +42,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     if (kIsWeb) {
       _googleSignInSubscription = _googleSignIn.onCurrentUserChanged.listen(
         (GoogleSignInAccount? account) {
-          if (account != null) {
-            _processGoogleAuth(account);
+          if (account != null && !_isGoogleLoading) {
+            _processGoogleAuth(account, isSilent: false);
           }
         },
         onError: (err) {
@@ -122,8 +122,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     }
   }
 
-  Future<void> _processGoogleAuth(GoogleSignInAccount googleUser) async {
-    if (_isGoogleLoading) return;
+  Future<void> _processGoogleAuth(
+    GoogleSignInAccount googleUser, {
+    bool isSilent = false,
+  }) async {
+    if (!mounted) return;
     setState(() => _isGoogleLoading = true);
     try {
       final GoogleSignInAuthentication googleAuth =
@@ -135,13 +138,15 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
       if (idToken == null) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-                'Gagal mendapatkan token autentikasi Google. Silakan coba lagi.'),
-            backgroundColor: Colors.red,
-          ),
-        );
+        if (!isSilent) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                  'Gagal mendapatkan token autentikasi Google. Silakan coba lagi.'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
         return;
       }
 
@@ -184,12 +189,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     } catch (e) {
       debugPrint('[GOOGLE] Auth error: $e');
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Terjadi kendala saat menghubungkan akun Google.'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      if (!isSilent) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Terjadi kendala saat menghubungkan akun Google.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     } finally {
       if (mounted) {
         setState(() => _isGoogleLoading = false);
@@ -198,14 +205,16 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 
   Future<void> _handleGoogleLogin() async {
+    if (_isGoogleLoading) return;
     setState(() => _isGoogleLoading = true);
     try {
       final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
       if (googleUser == null) {
         // User cancelled account picker
+        if (mounted) setState(() => _isGoogleLoading = false);
         return;
       }
-      await _processGoogleAuth(googleUser);
+      await _processGoogleAuth(googleUser, isSilent: false);
     } catch (e) {
       debugPrint('[GOOGLE] Error: $e');
       if (!mounted) return;

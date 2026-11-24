@@ -5,6 +5,7 @@ import 'package:prenava_mobile/core/config/env.dart';
 import 'package:prenava_mobile/features/auth/data/datasources/auth_remote_datasource.dart';
 import 'package:prenava_mobile/features/auth/data/repositories/auth_repository_impl.dart';
 import 'package:prenava_mobile/features/auth/presentation/pages/register_page.dart';
+import 'package:prenava_mobile/features/auth/presentation/widgets/google_verification_modal.dart';
 import 'package:prenava_mobile/shared/services/secure_store.dart';
 
 class MockSecureStore implements SecureStore {
@@ -85,6 +86,24 @@ void main() {
 
       expect(find.text('Atau daftar dengan'), findsOneWidget);
       expect(find.text('Daftar dengan Google'), findsOneWidget);
+    });
+
+    testWidgets('GoogleVerificationModal renders title and action buttons',
+        (tester) async {
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: GoogleVerificationModal(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Verifikasi Akun Google'), findsOneWidget);
+      expect(find.text('Tautkan Akun Google'), findsOneWidget);
+      expect(find.text('Simulasi Verifikasi Google (Sandbox)'), findsOneWidget);
     });
   });
 }

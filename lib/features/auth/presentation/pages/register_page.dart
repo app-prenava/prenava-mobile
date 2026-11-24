@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../../../../core/config/env.dart';
 import '../../../profile/presentation/providers/profile_providers.dart';
+import '../../../screening/presentation/providers/screening_providers.dart';
 import '../providers/auth_providers.dart';
 import '../widgets/google_web_button/google_web_button.dart';
 
@@ -42,15 +43,14 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     if (kIsWeb) {
       _googleSignInSubscription = _googleSignIn.onCurrentUserChanged.listen(
         (GoogleSignInAccount? account) {
-          if (account != null) {
-            _processGoogleAuth(account);
+          if (account != null && !_isGoogleLoading) {
+            _processGoogleAuth(account, isSilent: false);
           }
         },
         onError: (err) {
           debugPrint('[GOOGLE WEB SIGNUP] onCurrentUserChanged error: $err');
         },
       );
-      _googleSignIn.signInSilently();
     }
   }
 
@@ -101,8 +101,11 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     }
   }
 
-  Future<void> _processGoogleAuth(GoogleSignInAccount googleUser) async {
-    if (_isGoogleLoading) return;
+  Future<void> _processGoogleAuth(
+    GoogleSignInAccount googleUser, {
+    bool isSilent = false,
+  }) async {
+    if (!mounted) return;
     setState(() => _isGoogleLoading = true);
     try {
       final GoogleSignInAuthentication googleAuth =
@@ -114,13 +117,15 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
 
       if (idToken == null) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-                'Gagal mendapatkan token autentikasi Google. Silakan coba lagi.'),
-            backgroundColor: Colors.red,
-          ),
-        );
+        if (!isSilent) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                  'Gagal mendapatkan token autentikasi Google. Silakan coba lagi.'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
         return;
       }
 
@@ -139,7 +144,14 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
         if (!mounted) return;
 
         if (profileState.hasProfile) {
-          context.go('/home');
+          final screeningResult =
+              await ref.read(screeningNotifierProvider.notifier).loadLatest();
+          if (!mounted) return;
+          if (screeningResult != null && !screeningResult.hasCompletedScreening) {
+            context.go('/screening', extra: {'isInitial': true});
+          } else {
+            context.go('/home');
+          }
         } else {
           context.go('/profile-onboarding');
         }
@@ -156,12 +168,14 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     } catch (e) {
       debugPrint('[GOOGLE SIGNUP] Auth error: $e');
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Terjadi kendala saat menghubungkan akun Google.'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      if (!isSilent) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Terjadi kendala saat menghubungkan akun Google.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     } finally {
       if (mounted) {
         setState(() => _isGoogleLoading = false);
@@ -170,14 +184,16 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   }
 
   Future<void> _handleGoogleSignUp() async {
+    if (_isGoogleLoading) return;
     setState(() => _isGoogleLoading = true);
     try {
       final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
       if (googleUser == null) {
         // User cancelled account picker
+        if (mounted) setState(() => _isGoogleLoading = false);
         return;
       }
-      await _processGoogleAuth(googleUser);
+      await _processGoogleAuth(googleUser, isSilent: false);
     } catch (e) {
       debugPrint('[GOOGLE SIGNUP] Error: $e');
       if (!mounted) return;

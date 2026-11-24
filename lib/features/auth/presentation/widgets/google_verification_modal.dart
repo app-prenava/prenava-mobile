@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../../../../core/config/env.dart';
 import '../providers/auth_providers.dart';
+import 'google_web_button/google_web_button.dart';
 
 class GoogleVerificationModal extends ConsumerStatefulWidget {
   const GoogleVerificationModal({super.key});
@@ -27,7 +29,7 @@ class GoogleVerificationModal extends ConsumerStatefulWidget {
 class _GoogleVerificationModalState extends ConsumerState<GoogleVerificationModal> {
   bool _isLoading = false;
   String? _errorMessage;
-
+  StreamSubscription<GoogleSignInAccount?>? _googleSignInSubscription;
   late final GoogleSignIn _googleSignIn;
 
   @override
@@ -39,22 +41,35 @@ class _GoogleVerificationModalState extends ConsumerState<GoogleVerificationModa
       serverClientId: isAndroid ? Env.googleWebClientId : null,
       clientId: kIsWeb ? Env.googleWebClientId : null,
     );
+
+    if (kIsWeb) {
+      _googleSignInSubscription = _googleSignIn.onCurrentUserChanged.listen(
+        (GoogleSignInAccount? account) {
+          if (account != null && !_isLoading) {
+            _processGoogleLink(account);
+          }
+        },
+        onError: (err) {
+          debugPrint('[GOOGLE LINK WEB] onCurrentUserChanged error: $err');
+        },
+      );
+    }
   }
 
-  Future<void> _handleGoogleLink() async {
+  @override
+  void dispose() {
+    _googleSignInSubscription?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _processGoogleLink(GoogleSignInAccount googleUser) async {
+    if (!mounted) return;
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
 
     try {
-      final googleUser = await _googleSignIn.signIn();
-      if (googleUser == null) {
-        // User cancelled picker
-        if (mounted) setState(() => _isLoading = false);
-        return;
-      }
-
       final googleAuth = await googleUser.authentication;
       final idToken = googleAuth.idToken;
 
@@ -80,6 +95,30 @@ class _GoogleVerificationModalState extends ConsumerState<GoogleVerificationModa
           _isLoading = false;
         });
       }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = e.toString().replaceAll('Exception: ', '');
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _handleGoogleLink() async {
+    if (_isLoading) return;
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final googleUser = await _googleSignIn.signIn();
+      if (googleUser == null) {
+        // User cancelled picker
+        if (mounted) setState(() => _isLoading = false);
+        return;
+      }
+      await _processGoogleLink(googleUser);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -201,32 +240,35 @@ class _GoogleVerificationModalState extends ConsumerState<GoogleVerificationModa
             ),
 
           // Primary Link Google Button
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: ElevatedButton.icon(
-              onPressed: _isLoading ? null : _handleGoogleLink,
-              icon: _isLoading
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Icon(Icons.g_mobiledata, size: 28),
-              label: Text(
-                _isLoading ? 'Menautkan Akun...' : 'Tautkan Akun Google',
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFFA6978),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+          if (kIsWeb)
+            buildGoogleWebButton(isSignUp: false)
+          else
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: ElevatedButton.icon(
+                onPressed: _isLoading ? null : _handleGoogleLink,
+                icon: _isLoading
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      )
+                    : const Icon(Icons.g_mobiledata, size: 28),
+                label: Text(
+                  _isLoading ? 'Menautkan Akun...' : 'Tautkan Akun Google',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                 ),
-                elevation: 0,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFFA6978),
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  elevation: 0,
+                ),
               ),
             ),
-          ),
           const SizedBox(height: 10),
 
           // Sandbox Simulation Button

@@ -23,7 +23,10 @@ class Env {
     // Web platform
     if (kIsWeb) {
       final host = Uri.base.host;
-      if (host.isNotEmpty && host != 'localhost' && host != '127.0.0.1') {
+      if (host.isNotEmpty &&
+          host != 'localhost' &&
+          host != '127.0.0.1' &&
+          host != '0.0.0.0') {
         if (host.contains('prenava.cloud')) {
           return prodApiBase;
         }
