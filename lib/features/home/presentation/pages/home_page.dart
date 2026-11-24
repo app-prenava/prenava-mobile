@@ -148,15 +148,6 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
             : 0;
         final screeningState = ref.watch(screeningNotifierProvider);
 
-        // Mandatory screening guard if user somehow enters /home without completing screening
-        if (screeningState.isLoaded && !screeningState.hasCompletedScreening) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) {
-              context.go('/screening', extra: {'isInitial': true});
-            }
-          });
-        }
-
         return Scaffold(
           backgroundColor: Colors.white,
           appBar: AppBar(
@@ -328,8 +319,7 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
                             ),
                             const IosPwaGuideBanner(),
                             _buildBidanAiQuickBanner(),
-                            if (screeningState.latest != null &&
-                                screeningState.latest!.hasCompletedScreening)
+                            if (screeningState.latest != null)
                               RecommendedFeaturesSection(
                                 screening: screeningState.latest!,
                                 onFeatureTap: _openRecommendedFeature,

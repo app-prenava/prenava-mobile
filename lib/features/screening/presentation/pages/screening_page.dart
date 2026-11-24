@@ -75,7 +75,7 @@ class _ScreeningPageState extends ConsumerState<ScreeningPage> {
         ref.watch(authNotifierProvider).user?.name.split(' ').first ?? 'Bunda';
 
     return PopScope(
-      canPop: !widget.isInitial,
+      canPop: true,
       child: Scaffold(
         backgroundColor: Colors.white,
         body: SafeArea(
@@ -115,20 +115,45 @@ class _ScreeningPageState extends ConsumerState<ScreeningPage> {
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 24),
-                    ElevatedButton.icon(
-                      onPressed: () =>
-                          ref.invalidate(screeningQuestionsProvider),
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Coba Lagi'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFFA6978),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 24, vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        OutlinedButton(
+                          onPressed: () {
+                            if (context.canPop()) {
+                              context.pop();
+                            } else {
+                              context.go('/home');
+                            }
+                          },
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.grey[700],
+                            side: BorderSide(color: Colors.grey[300]!),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 18, vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          child: const Text('Ke Beranda'),
                         ),
-                      ),
+                        const SizedBox(width: 12),
+                        ElevatedButton.icon(
+                          onPressed: () =>
+                              ref.invalidate(screeningQuestionsProvider),
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Coba Lagi'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFFA6978),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 20, vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -175,7 +200,6 @@ class _ScreeningPageState extends ConsumerState<ScreeningPage> {
   }
 
   Widget _buildTopBar(int totalQuestions) {
-    final canGoBack = _currentStep > 0 || !widget.isInitial;
     final progress =
         totalQuestions > 0 ? (_currentStep / totalQuestions).clamp(0.0, 1.0) : 0.0;
 
@@ -185,19 +209,21 @@ class _ScreeningPageState extends ConsumerState<ScreeningPage> {
         children: [
           IconButton(
             icon: Icon(
-              Icons.arrow_back_ios_new,
+              _currentStep > 0 ? Icons.arrow_back_ios_new : Icons.close_rounded,
               size: 20,
-              color: canGoBack ? Colors.grey[700] : Colors.transparent,
+              color: Colors.grey[700],
             ),
-            onPressed: canGoBack
-                ? () {
-                    if (_currentStep > 0) {
-                      _goToPage(_currentStep - 1);
-                    } else if (!widget.isInitial) {
-                      context.pop();
-                    }
-                  }
-                : null,
+            onPressed: () {
+              if (_currentStep > 0) {
+                _goToPage(_currentStep - 1);
+              } else {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go('/home');
+                }
+              }
+            },
           ),
           Expanded(
             child: ClipRRect(
@@ -313,7 +339,25 @@ class _ScreeningPageState extends ConsumerState<ScreeningPage> {
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 10),
+          TextButton(
+            onPressed: () {
+              if (context.canPop()) {
+                context.pop();
+              } else {
+                context.go('/home');
+              }
+            },
+            child: const Text(
+              'Lewati untuk sekarang',
+              style: TextStyle(
+                color: Color(0xFF757575),
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
         ],
       ),
     );
