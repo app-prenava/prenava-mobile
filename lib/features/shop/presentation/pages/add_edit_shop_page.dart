@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -22,10 +22,10 @@ class _AddEditShopPageState extends ConsumerState<AddEditShopPage> {
   final _productNameController = TextEditingController();
   final _priceController = TextEditingController();
   final _stockController = TextEditingController(text: '1');
-  final _urlController = TextEditingController();
   final _descriptionController = TextEditingController();
 
-  File? _selectedImage;
+  Uint8List? _selectedImageBytes;
+  XFile? _selectedImageXFile;
   bool _isEditing = false;
   String? _selectedCategorySlug;
 
@@ -67,7 +67,6 @@ class _AddEditShopPageState extends ConsumerState<AddEditShopPage> {
       _productNameController.text = widget.product!.productName;
       _priceController.text = widget.product!.price;
       _stockController.text = (widget.product!.stock > 0 ? widget.product!.stock : 1).toString();
-      _urlController.text = widget.product!.url;
       _descriptionController.text = widget.product!.description ?? '';
       _selectedCategorySlug = widget.product!.category;
     }
@@ -78,7 +77,6 @@ class _AddEditShopPageState extends ConsumerState<AddEditShopPage> {
     _productNameController.dispose();
     _priceController.dispose();
     _stockController.dispose();
-    _urlController.dispose();
     _descriptionController.dispose();
     super.dispose();
   }
@@ -129,14 +127,13 @@ class _AddEditShopPageState extends ConsumerState<AddEditShopPage> {
     );
 
     if (pickedFile != null) {
-      final file = File(pickedFile.path);
-      final fileSize = await file.length();
+      final bytes = await pickedFile.readAsBytes();
 
-      if (fileSize > 500 * 1024) {
+      if (bytes.lengthInBytes > 1024 * 1024) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Ukuran foto terlalu besar, maksimal 500KB'),
+              content: Text('Ukuran foto terlalu besar, maksimal 1MB'),
               backgroundColor: Colors.red,
             ),
           );
@@ -145,7 +142,8 @@ class _AddEditShopPageState extends ConsumerState<AddEditShopPage> {
       }
 
       setState(() {
-        _selectedImage = file;
+        _selectedImageBytes = bytes;
+        _selectedImageXFile = pickedFile;
       });
     }
   }
@@ -160,7 +158,7 @@ class _AddEditShopPageState extends ConsumerState<AddEditShopPage> {
     if (!_formKey.currentState!.validate()) return;
 
     // Validate photo for create
-    if (!_isEditing && _selectedImage == null) {
+    if (!_isEditing && (_selectedImageBytes == null || _selectedImageXFile == null)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Tambahkan foto produk terlebih dahulu'),
@@ -204,7 +202,7 @@ class _AddEditShopPageState extends ConsumerState<AddEditShopPage> {
       'product_name': _productNameController.text.trim(),
       'price': _priceController.text.trim().replaceAll('.', ''),
       'stock': int.tryParse(_stockController.text.trim()) ?? 1,
-      'url': _urlController.text.trim(),
+      'url': widget.product?.url ?? '',
       'description': _descriptionController.text.trim(),
       if (_selectedCategorySlug != null) 'category': _selectedCategorySlug,
     };
@@ -214,12 +212,12 @@ class _AddEditShopPageState extends ConsumerState<AddEditShopPage> {
       success = await ref.read(shopNotifierProvider.notifier).updateProduct(
             productId: widget.product!.productId!,
             data: data,
-            photoPath: _selectedImage?.path,
+            photoPath: _selectedImageXFile?.path,
           );
     } else {
       success = await ref.read(shopNotifierProvider.notifier).createProduct(
             data: data,
-            photoPath: _selectedImage!.path,
+            photoPath: _selectedImageXFile!.path,
           );
     }
 
@@ -383,33 +381,6 @@ class _AddEditShopPageState extends ConsumerState<AddEditShopPage> {
               alignLabelWithHint: true,
             ),
 
-            const SizedBox(height: 20),
-
-            // URL
-            _buildTextField(
-              controller: _urlController,
-              label: 'Link Produk',
-              hint: 'https://tokopedia.com/...',
-              keyboardType: TextInputType.url,
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return 'Link produk wajib diisi';
-                }
-                
-                final val = value.trim();
-                if (!val.startsWith('http://') && !val.startsWith('https://')) {
-                  return 'Link harus diawali http:// atau https://';
-                }
-                
-                final uri = Uri.tryParse(val);
-                if (uri == null || !uri.hasAbsolutePath || uri.host.isEmpty) {
-                  return 'Data URL belum benar, pastikan format link valid';
-                }
-                
-                return null;
-              },
-            ),
-
             const SizedBox(height: 100), // Space for bottom button
           ],
         ),
@@ -466,8 +437,8 @@ class _AddEditShopPageState extends ConsumerState<AddEditShopPage> {
   }
 
   Widget _buildPhotoArea() {
-    final hasImage = _selectedImage != null ||
-        (_isEditing && widget.product!.photo != null);
+    final hasImage = _selectedImageBytes != null ||
+        (_isEditing && widget.product?.photo != null && widget.product!.photo!.isNotEmpty);
 
     return GestureDetector(
       onTap: _pickImage,
@@ -490,16 +461,16 @@ class _AddEditShopPageState extends ConsumerState<AddEditShopPage> {
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(12),
-                    child: _selectedImage != null
-                        ? Image.file(
-                            _selectedImage!,
-                            height: 140,
+                    child: _selectedImageBytes != null
+                        ? Image.memory(
+                            _selectedImageBytes!,
+                            height: 160,
                             width: double.infinity,
                             fit: BoxFit.cover,
                           )
                         : Image.network(
                             widget.product!.photo!,
-                            height: 140,
+                            height: 160,
                             width: double.infinity,
                             fit: BoxFit.cover,
                             errorBuilder: (context, error, stackTrace) => _buildPhotoPlaceholder(),
