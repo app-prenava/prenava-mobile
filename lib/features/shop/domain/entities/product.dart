@@ -4,6 +4,9 @@ class Product {
   final String productName;
   final String price;
   final int stock;
+  final int weightGram;
+  final String shippingMethods;
+  final String? originPostalCode;
   final String status;
   final String url;
   final String? photo;
@@ -21,6 +24,9 @@ class Product {
     required this.productName,
     required this.price,
     this.stock = 1,
+    this.weightGram = 500,
+    this.shippingMethods = 'COD_PMB,COD_POSYANDU,NATIONAL_COURIER',
+    this.originPostalCode,
     this.status = 'ACTIVE',
     required this.url,
     this.photo,
@@ -32,4 +38,10 @@ class Product {
     this.updatedAt,
     this.sellerName,
   });
+
+  bool get supportsNationalCourier =>
+      shippingMethods.toUpperCase().contains('NATIONAL_COURIER');
+  bool get supportsCod =>
+      shippingMethods.toUpperCase().contains('COD_PMB') ||
+      shippingMethods.toUpperCase().contains('COD_POSYANDU');
 }

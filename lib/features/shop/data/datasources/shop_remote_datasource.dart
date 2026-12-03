@@ -102,7 +102,13 @@ class ShopRemoteDatasource {
       final formData = FormData.fromMap({
         'product_name': data['product_name'],
         'price': data['price'],
-        'url': data['url'],
+        'url': data['url'] ?? '',
+        if (data['stock'] != null) 'stock': data['stock'],
+        if (data['weight_gram'] != null) 'weight_gram': data['weight_gram'],
+        if ((data['shipping_methods'] as String?)?.isNotEmpty ?? false)
+          'shipping_methods': data['shipping_methods'],
+        if ((data['origin_postal_code'] as String?)?.isNotEmpty ?? false)
+          'origin_postal_code': data['origin_postal_code'],
         if ((data['description'] as String?)?.isNotEmpty ?? false)
           'description': data['description'],
         if ((data['category'] as String?)?.isNotEmpty ?? false)
@@ -294,12 +300,64 @@ class ShopRemoteDatasource {
     }
   }
 
-  // POST /api/v1/shop/orders/checkout - Checkout pesanan C2C
+  // GET /api/v1/shipping/areas?q={keyword}
+  Future<List<Map<String, dynamic>>> searchShippingAreas(String query) async {
+    try {
+      final response = await _dio.get(
+        '/v1/shipping/areas',
+        queryParameters: {'q': query},
+      );
+      if (response.statusCode == 200 && response.data != null) {
+        final list = (response.data['data'] as List?) ?? [];
+        return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+      return [];
+    } on DioException catch (e) {
+      throw Exception(e.response?.data['message'] ?? 'Gagal mencari area pengiriman');
+    }
+  }
+
+  // POST /api/v1/shipping/rates - Cek ongkos kirim nasional (Biteship)
+  Future<List<Map<String, dynamic>>> getShippingRates({
+    required int productId,
+    required int quantity,
+    required String destinationPostalCode,
+    String? destinationAreaId,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/v1/shipping/rates',
+        data: {
+          'product_id': productId,
+          'quantity': quantity,
+          'destination_postal_code': destinationPostalCode,
+          if (destinationAreaId != null && destinationAreaId.isNotEmpty)
+            'destination_area_id': destinationAreaId,
+        },
+      );
+      if (response.statusCode == 200 && response.data != null) {
+        final list = (response.data['data'] as List?) ?? [];
+        return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+      return [];
+    } on DioException catch (e) {
+      throw Exception(e.response?.data['message'] ?? 'Gagal mengambil tarif ongkos kirim');
+    }
+  }
+
+  // POST /api/v1/shop/orders/checkout - Checkout pesanan C2C (Hybrid: COD & Kurir Nasional)
   Future<Map<String, dynamic>> checkoutOrder({
     required int productId,
     int quantity = 1,
     String shippingMethod = 'COD_PMB',
     String? pickupLocation,
+    String? courierCode,
+    String? courierService,
+    double? shippingCost,
+    String? recipientName,
+    String? recipientPhone,
+    String? destinationAddress,
+    String? destinationPostalCode,
     String? notes,
     String paymentMethod = 'SP',
   }) async {
@@ -311,6 +369,13 @@ class ShopRemoteDatasource {
           'quantity': quantity,
           'shipping_method': shippingMethod,
           if (pickupLocation != null) 'pickup_location': pickupLocation,
+          if (courierCode != null) 'courier_code': courierCode,
+          if (courierService != null) 'courier_service': courierService,
+          if (shippingCost != null) 'shipping_cost': shippingCost,
+          if (recipientName != null) 'recipient_name': recipientName,
+          if (recipientPhone != null) 'recipient_phone': recipientPhone,
+          if (destinationAddress != null) 'destination_address': destinationAddress,
+          if (destinationPostalCode != null) 'destination_postal_code': destinationPostalCode,
           if (notes != null) 'notes': notes,
           'payment_method': paymentMethod,
         },
@@ -398,6 +463,45 @@ class ShopRemoteDatasource {
       throw Exception('Gagal memproses simulasi sandbox');
     } on DioException catch (e) {
       throw Exception(e.response?.data['message'] ?? 'Gagal memproses simulasi sandbox');
+    }
+  }
+
+  // POST /api/v1/shop/orders/{id}/ship - Penjual memproses pengiriman kurir nasional
+  Future<Map<String, dynamic>> shipOrder(dynamic orderId) async {
+    try {
+      final response = await _dio.post('/v1/shop/orders/$orderId/ship');
+      if (response.statusCode == 200 && response.data != null) {
+        return response.data as Map<String, dynamic>;
+      }
+      throw Exception('Gagal memproses pengiriman kurir');
+    } on DioException catch (e) {
+      throw Exception(e.response?.data['message'] ?? 'Gagal memproses pengiriman kurir');
+    }
+  }
+
+  // GET /api/v1/shop/orders/{id}/tracking - Pelacakan status pengiriman
+  Future<Map<String, dynamic>> getOrderTracking(dynamic orderId) async {
+    try {
+      final response = await _dio.get('/v1/shop/orders/$orderId/tracking');
+      if (response.statusCode == 200 && response.data != null) {
+        return (response.data['data'] as Map<String, dynamic>?) ?? {};
+      }
+      throw Exception('Gagal mengambil status pelacakan');
+    } on DioException catch (e) {
+      throw Exception(e.response?.data['message'] ?? 'Gagal mengambil status pelacakan');
+    }
+  }
+
+  // POST /api/v1/shop/orders/{id}/confirm-delivery - Pembeli konfirmasi paket diterima
+  Future<Map<String, dynamic>> confirmDelivery(dynamic orderId) async {
+    try {
+      final response = await _dio.post('/v1/shop/orders/$orderId/confirm-delivery');
+      if (response.statusCode == 200 && response.data != null) {
+        return response.data as Map<String, dynamic>;
+      }
+      throw Exception('Gagal mengonfirmasi penerimaan paket');
+    } on DioException catch (e) {
+      throw Exception(e.response?.data['message'] ?? 'Gagal mengonfirmasi penerimaan paket');
     }
   }
 

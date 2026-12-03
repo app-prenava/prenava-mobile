@@ -5,11 +5,24 @@ class ShopOrderModel {
   final int sellerId;
   final double totalProductsAmount;
   final double platformFee;
+  final double shippingCost;
   final double totalAmount;
   final String shippingMethod;
+  final String? courierCode;
+  final String? courierService;
+  final String? biteshipOrderId;
+  final String? trackingNumber;
+  final String? shippingStatus;
+  final List<Map<String, dynamic>> shippingHistory;
   final String? pickupLocation;
+  final String? recipientName;
+  final String? recipientPhone;
+  final String? destinationAddress;
+  final String? destinationPostalCode;
   final String? handshakePin;
   final String? handshakeVerifiedAt;
+  final String? shippedAt;
+  final String? deliveredAt;
   final String? notes;
   final String status;
   final String? createdAt;
@@ -25,11 +38,24 @@ class ShopOrderModel {
     required this.sellerId,
     required this.totalProductsAmount,
     required this.platformFee,
+    this.shippingCost = 0.0,
     required this.totalAmount,
     required this.shippingMethod,
+    this.courierCode,
+    this.courierService,
+    this.biteshipOrderId,
+    this.trackingNumber,
+    this.shippingStatus,
+    this.shippingHistory = const [],
     this.pickupLocation,
+    this.recipientName,
+    this.recipientPhone,
+    this.destinationAddress,
+    this.destinationPostalCode,
     this.handshakePin,
     this.handshakeVerifiedAt,
+    this.shippedAt,
+    this.deliveredAt,
     this.notes,
     required this.status,
     this.createdAt,
@@ -39,7 +65,17 @@ class ShopOrderModel {
     this.payment,
   });
 
+  bool get isNationalCourier => shippingMethod == 'NATIONAL_COURIER';
+
   factory ShopOrderModel.fromJson(Map<String, dynamic> json) {
+    final rawHistory = json['shipping_history'];
+    final history = (rawHistory is List)
+        ? rawHistory
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList()
+        : <Map<String, dynamic>>[];
+
     return ShopOrderModel(
       id: (json['id'] is int) ? json['id'] as int : int.tryParse(json['id']?.toString() ?? '0') ?? 0,
       orderNumber: json['order_number']?.toString() ?? '',
@@ -51,13 +87,28 @@ class ShopOrderModel {
       platformFee: (json['platform_fee'] is num)
           ? (json['platform_fee'] as num).toDouble()
           : double.tryParse(json['platform_fee']?.toString() ?? '0') ?? 1500.0,
+      shippingCost: (json['shipping_cost'] is num)
+          ? (json['shipping_cost'] as num).toDouble()
+          : double.tryParse(json['shipping_cost']?.toString() ?? '0') ?? 0.0,
       totalAmount: (json['total_amount'] is num)
           ? (json['total_amount'] as num).toDouble()
           : double.tryParse(json['total_amount']?.toString() ?? '0') ?? 0.0,
       shippingMethod: json['shipping_method']?.toString() ?? 'COD_PMB',
+      courierCode: json['courier_code']?.toString(),
+      courierService: json['courier_service']?.toString(),
+      biteshipOrderId: json['biteship_order_id']?.toString(),
+      trackingNumber: json['tracking_number']?.toString(),
+      shippingStatus: json['shipping_status']?.toString(),
+      shippingHistory: history,
       pickupLocation: json['pickup_location']?.toString(),
+      recipientName: json['recipient_name']?.toString(),
+      recipientPhone: json['recipient_phone']?.toString(),
+      destinationAddress: json['destination_address']?.toString(),
+      destinationPostalCode: json['destination_postal_code']?.toString(),
       handshakePin: json['handshake_pin']?.toString(),
       handshakeVerifiedAt: json['handshake_verified_at']?.toString(),
+      shippedAt: json['shipped_at']?.toString(),
+      deliveredAt: json['delivered_at']?.toString(),
       notes: json['notes']?.toString(),
       status: json['status']?.toString() ?? 'PENDING_PAYMENT',
       createdAt: json['created_at']?.toString(),

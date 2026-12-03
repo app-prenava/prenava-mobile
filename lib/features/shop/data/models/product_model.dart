@@ -8,6 +8,9 @@ class ProductModel extends Product {
     required super.productName,
     required super.price,
     super.stock,
+    super.weightGram,
+    super.shippingMethods,
+    super.originPostalCode,
     super.status,
     required super.url,
     super.photo,
@@ -28,6 +31,10 @@ class ProductModel extends Product {
     final stock = stockVal is int
         ? stockVal
         : (int.tryParse(stockVal?.toString() ?? '1') ?? 1);
+    final weightVal = json['weight_gram'];
+    final weightGram = weightVal is int
+        ? weightVal
+        : (int.tryParse(weightVal?.toString() ?? '500') ?? 500);
     final status = json['status']?.toString() ?? 'ACTIVE';
 
     return ProductModel(
@@ -36,6 +43,10 @@ class ProductModel extends Product {
       productName: json['product_name']?.toString() ?? '',
       price: json['price']?.toString() ?? '0',
       stock: stock,
+      weightGram: weightGram,
+      shippingMethods: json['shipping_methods']?.toString() ??
+          'COD_PMB,COD_POSYANDU,NATIONAL_COURIER',
+      originPostalCode: json['origin_postal_code']?.toString(),
       status: status,
       url: json['url']?.toString() ?? '',
       photo: photoUrl,
@@ -56,9 +67,13 @@ class ProductModel extends Product {
       'product_name': productName,
       'price': price,
       'stock': stock,
+      'weight_gram': weightGram,
+      'shipping_methods': shippingMethods,
       'status': status,
       'url': url,
     };
+
+    if (originPostalCode != null) map['origin_postal_code'] = originPostalCode;
     
     if (productId != null) map['product_id'] = productId;
     if (userId != null) map['user_id'] = userId;

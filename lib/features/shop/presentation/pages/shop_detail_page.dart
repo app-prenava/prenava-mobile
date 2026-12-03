@@ -49,7 +49,16 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
     final int availableStock = (product.stock is int && product.stock > 0) ? product.stock : 1;
     final int maxQty = availableStock > 10 ? 10 : availableStock;
     int selectedQuantity = 1;
+    String selectedShippingMode = 'COD_PMB';
     final locationController = TextEditingController(text: 'PMB Bidan Terdekat / Posyandu');
+    final recipientNameController = TextEditingController();
+    final recipientPhoneController = TextEditingController();
+    final destAddressController = TextEditingController();
+    final destPostalController = TextEditingController();
+    List<Map<String, dynamic>> courierRates = [];
+    Map<String, dynamic>? selectedRate;
+    bool isLoadingRates = false;
+    String? ratesError;
     bool isSubmitting = false;
 
     showModalBottomSheet(
@@ -59,200 +68,418 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (sheetCtx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
+          final isNational = selectedShippingMode == 'NATIONAL_COURIER';
+          final shippingCost = isNational
+              ? ((selectedRate?['price'] as num?)?.toDouble() ?? 0.0)
+              : 0.0;
           final totalProductsAmount = rawPrice * selectedQuantity;
-          final totalAmount = totalProductsAmount + platformFee;
+          final totalAmount = totalProductsAmount + shippingCost + platformFee;
 
-          return Padding(
-            padding: EdgeInsets.only(
-              left: 20,
-              right: 20,
-              top: 20,
-              bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+          Future<void> fetchRates() async {
+            final postal = destPostalController.text.trim();
+            if (postal.length < 5) {
+              setSheetState(() => ratesError = 'Masukkan kode pos 5 digit terlebih dahulu.');
+              return;
+            }
+            setSheetState(() {
+              isLoadingRates = true;
+              ratesError = null;
+            });
+            try {
+              final rates = await ref.read(shopRemoteDatasourceProvider).getShippingRates(
+                    productId: product.productId,
+                    quantity: selectedQuantity,
+                    destinationPostalCode: postal,
+                  );
+              setSheetState(() {
+                courierRates = rates;
+                selectedRate = rates.isNotEmpty ? rates.first : null;
+                isLoadingRates = false;
+                if (rates.isEmpty) {
+                  ratesError = 'Tidak ada layanan kurir tersedia untuk kode pos ini.';
+                }
+              });
+            } catch (e) {
+              setSheetState(() {
+                isLoadingRates = false;
+                ratesError = e.toString().replaceAll('Exception: ', '');
+              });
+            }
+          }
+
+          return ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(ctx).size.height * 0.88,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('Ringkasan Pesanan C2C', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                    IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(sheetCtx)),
-                  ],
-                ),
-                const Divider(),
-                const SizedBox(height: 8),
-                Text(product.productName, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                const SizedBox(height: 4),
-                Text('Penjual: ${product.sellerName ?? "Bunda Komunitas"}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                const SizedBox(height: 16),
-
-                // Quantity Selector
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                  ),
-                  child: Row(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.only(
+                left: 20,
+                right: 20,
+                top: 20,
+                bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Jumlah Pembelian', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                          const SizedBox(height: 2),
-                          Text('Sisa stok: $availableStock unit', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-                        ],
-                      ),
-                      Row(
-                        children: [
-                          IconButton(
-                            icon: const Icon(Icons.remove_circle_outline, color: Color(0xFFFA6978)),
-                            onPressed: selectedQuantity > 1
-                                ? () => setSheetState(() => selectedQuantity--)
-                                : null,
-                          ),
-                          Container(
-                            constraints: const BoxConstraints(minWidth: 32),
-                            alignment: Alignment.center,
-                            child: Text(
-                              '$selectedQuantity',
-                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.add_circle_outline, color: Color(0xFFFA6978)),
-                            onPressed: selectedQuantity < maxQty
-                                ? () => setSheetState(() => selectedQuantity++)
-                                : null,
-                          ),
-                        ],
-                      ),
+                      const Text('Ringkasan Pesanan C2C', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(sheetCtx)),
                     ],
                   ),
-                ),
-                const SizedBox(height: 14),
+                  const Divider(),
+                  const SizedBox(height: 8),
+                  Text(product.productName, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                  const SizedBox(height: 4),
+                  Text('Penjual: ${product.sellerName ?? "Bunda Komunitas"}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                  const SizedBox(height: 14),
 
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8F9FA),
-                    borderRadius: BorderRadius.circular(12),
+                  // Quantity Selector
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Jumlah Pembelian', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                            const SizedBox(height: 2),
+                            Text('Sisa stok: $availableStock unit', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                          ],
+                        ),
+                        Row(
+                          children: [
+                            IconButton(
+                              icon: const Icon(Icons.remove_circle_outline, color: Color(0xFFFA6978)),
+                              onPressed: selectedQuantity > 1
+                                  ? () => setSheetState(() {
+                                        selectedQuantity--;
+                                        selectedRate = null;
+                                        courierRates = [];
+                                      })
+                                  : null,
+                            ),
+                            Container(
+                              constraints: const BoxConstraints(minWidth: 32),
+                              alignment: Alignment.center,
+                              child: Text(
+                                '$selectedQuantity',
+                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.add_circle_outline, color: Color(0xFFFA6978)),
+                              onPressed: selectedQuantity < maxQty
+                                  ? () => setSheetState(() {
+                                        selectedQuantity++;
+                                        selectedRate = null;
+                                        courierRates = [];
+                                      })
+                                  : null,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                  child: Column(
+                  const SizedBox(height: 14),
+
+                  // Hybrid Shipping Mode Selector
+                  const Text('Metode Pengiriman:', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 8),
+                  Row(
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text('Harga Produk ($selectedQuantity pcs)', style: const TextStyle(fontSize: 13, color: Colors.grey)),
-                          Text(currencyFormat.format(totalProductsAmount), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text('Biaya Platform (Rekber Escrow)', style: TextStyle(fontSize: 13, color: Colors.grey)),
-                          Text(currencyFormat.format(platformFee), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                        ],
-                      ),
-                      const Divider(height: 16),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text('Total Pembayaran', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-                          Text(currencyFormat.format(totalAmount), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFFFA6978))),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Text('Metode Pengambilan & Temu:', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: locationController,
-                  decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.location_on_outlined, size: 20, color: Color(0xFFFA6978)),
-                    hintText: 'Lokasi PMB Bidan / Posyandu',
-                    filled: true,
-                    fillColor: const Color(0xFFF8F9FA),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF0F3),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Row(
-                    children: [
-                      Icon(Icons.shield_outlined, size: 18, color: Color(0xFFFA6978)),
-                      SizedBox(width: 8),
                       Expanded(
-                        child: Text(
-                          'Pembayaran aman dengan Rekber Prenava (berlaku 15 menit). Dana baru diserahkan ke penjual setelah PIN 4 digit diverifikasi di tempat.',
-                          style: TextStyle(fontSize: 11, color: Color(0xFFFA6978)),
+                        child: ChoiceChip(
+                          label: const Text('COD PMB (Rp 0)', style: TextStyle(fontSize: 12)),
+                          selected: !isNational,
+                          selectedColor: const Color(0xFFFFE4E9),
+                          onSelected: (_) => setSheetState(() => selectedShippingMode = 'COD_PMB'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: ChoiceChip(
+                          label: const Text('Kurir Nasional', style: TextStyle(fontSize: 12)),
+                          selected: isNational,
+                          selectedColor: const Color(0xFFFFE4E9),
+                          onSelected: (_) => setSheetState(() => selectedShippingMode = 'NATIONAL_COURIER'),
                         ),
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    icon: isSubmitting
-                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                        : const Icon(Icons.qr_code_2),
-                    label: Text(isSubmitting ? 'Memproses Tagihan...' : 'Bayar via QRIS Duitku'),
-                    onPressed: isSubmitting
-                        ? null
-                        : () async {
-                            final nav = Navigator.of(sheetCtx);
-                            final rootCtx = context;
-                            final productIdInt = product.productId;
-                            if (productIdInt == null) {
-                              ScaffoldMessenger.of(rootCtx).showSnackBar(const SnackBar(content: Text('ID Produk tidak valid')));
-                              return;
-                            }
-                            setSheetState(() => isSubmitting = true);
+                  const SizedBox(height: 12),
 
-                            final res = await ref.read(shopOrdersProvider.notifier).checkout(
-                                  productId: productIdInt,
-                                  quantity: selectedQuantity,
-                                  pickupLocation: locationController.text.trim(),
-                                );
+                  if (!isNational) ...[
+                    TextField(
+                      controller: locationController,
+                      decoration: InputDecoration(
+                        prefixIcon: const Icon(Icons.location_on_outlined, size: 20, color: Color(0xFFFA6978)),
+                        hintText: 'Lokasi PMB Bidan / Posyandu',
+                        filled: true,
+                        fillColor: const Color(0xFFF8F9FA),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
+                  ] else ...[
+                    TextField(
+                      controller: recipientNameController,
+                      decoration: InputDecoration(
+                        labelText: 'Nama Penerima',
+                        filled: true,
+                        fillColor: const Color(0xFFF8F9FA),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: recipientPhoneController,
+                      keyboardType: TextInputType.phone,
+                      decoration: InputDecoration(
+                        labelText: 'Nomor HP Penerima',
+                        filled: true,
+                        fillColor: const Color(0xFFF8F9FA),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: destAddressController,
+                      maxLines: 2,
+                      decoration: InputDecoration(
+                        labelText: 'Alamat Lengkap Tujuan (Jalan, RT/RW, Kec, Kota)',
+                        filled: true,
+                        fillColor: const Color(0xFFF8F9FA),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: destPostalController,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(
+                              labelText: 'Kode Pos Tujuan',
+                              hintText: 'Contoh: 60261',
+                              filled: true,
+                              fillColor: const Color(0xFFF8F9FA),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        ElevatedButton(
+                          onPressed: isLoadingRates ? null : fetchRates,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFFA6978),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          child: isLoadingRates
+                              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                              : const Text('Cek Ongkir', style: TextStyle(fontSize: 12)),
+                        ),
+                      ],
+                    ),
+                    if (ratesError != null) ...[
+                      const SizedBox(height: 6),
+                      Text(ratesError!, style: const TextStyle(fontSize: 11, color: Colors.red)),
+                    ],
+                    if (courierRates.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      const Text('Pilih Layanan Ekspedisi (Biteship):', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 6),
+                      ...courierRates.take(5).map((rate) {
+                        final isSelected = selectedRate == rate;
+                        return InkWell(
+                          onTap: () => setSheetState(() => selectedRate = rate),
+                          child: Container(
+                            margin: const EdgeInsets.only(bottom: 6),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: isSelected ? const Color(0xFFFFF0F3) : const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: isSelected ? const Color(0xFFFA6978) : const Color(0xFFE2E8F0),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${rate['courier_name']} - ${rate['courier_service_name']}',
+                                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                      ),
+                                      Text(
+                                        'Estimasi: ${rate['duration']}',
+                                        style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Text(
+                                  currencyFormat.format((rate['price'] as num?)?.toDouble() ?? 0),
+                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFFFA6978)),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }),
+                    ],
+                  ],
 
-                            if (!mounted) return;
-                            setSheetState(() => isSubmitting = false);
-                            nav.pop();
-
-                            if (res != null) {
-                              final orderNum = res['order_number']?.toString() ?? '';
-                              final totalAmt = (res['total_amount'] as num?)?.toDouble() ?? totalAmount;
-                              final qrStr = res['payment']?['qr_string']?.toString();
-                              final payUrl = res['payment']?['payment_url']?.toString();
-                              final pin = res['handshake_pin']?.toString();
-
-                              if (context.mounted) {
-                                DuitkuQrisDialog.show(
-                                  context,
-                                  orderNumber: orderNum,
-                                  totalAmount: totalAmt,
-                                  qrString: qrStr,
-                                  paymentUrl: payUrl,
-                                  initialPin: pin,
-                                );
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8F9FA),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text('Harga Produk ($selectedQuantity pcs)', style: const TextStyle(fontSize: 13, color: Colors.grey)),
+                            Text(currencyFormat.format(totalProductsAmount), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                          ],
+                        ),
+                        if (isNational) ...[
+                          const SizedBox(height: 6),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text('Ongkos Kirim Nasional', style: TextStyle(fontSize: 13, color: Colors.grey)),
+                              Text(currencyFormat.format(shippingCost), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                            ],
+                          ),
+                        ],
+                        const SizedBox(height: 6),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text('Biaya Platform (Rekber Escrow)', style: TextStyle(fontSize: 13, color: Colors.grey)),
+                            Text(currencyFormat.format(platformFee), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                          ],
+                        ),
+                        const Divider(height: 16),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text('Total Pembayaran', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+                            Text(currencyFormat.format(totalAmount), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFFFA6978))),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF0F3),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.shield_outlined, size: 18, color: Color(0xFFFA6978)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            isNational
+                                ? 'Pembayaran aman dengan Rekber Prenava. Dana cair ke penjual setelah paket diterima pembeli.'
+                                : 'Pembayaran aman dengan Rekber Prenava (berlaku 15 menit). Dana baru diserahkan ke penjual setelah PIN 4 digit diverifikasi di tempat.',
+                            style: const TextStyle(fontSize: 11, color: Color(0xFFFA6978)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      icon: isSubmitting
+                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                          : const Icon(Icons.qr_code_2),
+                      label: Text(isSubmitting ? 'Memproses Tagihan...' : 'Bayar Sekarang'),
+                      onPressed: isSubmitting
+                          ? null
+                          : () async {
+                              final nav = Navigator.of(sheetCtx);
+                              final rootCtx = context;
+                              final productIdInt = product.productId;
+                              if (productIdInt == null) {
+                                ScaffoldMessenger.of(rootCtx).showSnackBar(const SnackBar(content: Text('ID Produk tidak valid')));
+                                return;
                               }
-                            } else {
-                              final errMsg = ref.read(shopOrdersProvider).errorMessage ?? 'Gagal membuat pesanan.';
-                              if (rootCtx.mounted) {
-                                ScaffoldMessenger.of(rootCtx).showSnackBar(
+                              if (isNational) {
+                                if (recipientNameController.text.trim().isEmpty ||
+                                    recipientPhoneController.text.trim().isEmpty ||
+                                    destAddressController.text.trim().isEmpty ||
+                                    destPostalController.text.trim().length < 5 ||
+                                    selectedRate == null) {
+                                  setSheetState(() => ratesError = 'Lengkapi alamat penerima dan pilih kurir terlebih dahulu.');
+                                  return;
+                                }
+                              }
+                              setSheetState(() => isSubmitting = true);
+
+                              final res = await ref.read(shopOrdersProvider.notifier).checkout(
+                                    productId: productIdInt,
+                                    quantity: selectedQuantity,
+                                    shippingMethod: selectedShippingMode,
+                                    pickupLocation: isNational ? null : locationController.text.trim(),
+                                    courierCode: isNational ? selectedRate!['courier_code']?.toString() : null,
+                                    courierService: isNational ? selectedRate!['courier_service_code']?.toString() : null,
+                                    shippingCost: isNational ? shippingCost : null,
+                                    recipientName: isNational ? recipientNameController.text.trim() : null,
+                                    recipientPhone: isNational ? recipientPhoneController.text.trim() : null,
+                                    destinationAddress: isNational ? destAddressController.text.trim() : null,
+                                    destinationPostalCode: isNational ? destPostalController.text.trim() : null,
+                                  );
+
+                              if (!mounted) return;
+                              setSheetState(() => isSubmitting = false);
+                              nav.pop();
+
+                              if (res != null) {
+                                final orderNum = res['order_number']?.toString() ?? '';
+                                final totalAmt = (res['total_amount'] as num?)?.toDouble() ?? totalAmount;
+                                final qrStr = res['payment']?['qr_string']?.toString();
+                                final payUrl = res['payment']?['payment_url']?.toString();
+                                final pin = res['handshake_pin']?.toString();
+
+                                if (context.mounted) {
+                                  DuitkuQrisDialog.show(
+                                    context,
+                                    orderNumber: orderNum,
+                                    totalAmount: totalAmt,
+                                    qrString: qrStr,
+                                    paymentUrl: payUrl,
+                                    initialPin: pin,
+                                  );
+                                }
+                              } else {
+                                final errMsg = ref.read(shopOrdersProvider).errorMessage ?? 'Gagal membuat pesanan.';
+                                if (rootCtx.mounted) {
+                                  ScaffoldMessenger.of(rootCtx).showSnackBar(
                                   SnackBar(
                                     content: Text(errMsg),
                                     backgroundColor: Colors.red,
@@ -270,6 +497,7 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
                   ),
                 ),
               ],
+            ),
             ),
           );
         },

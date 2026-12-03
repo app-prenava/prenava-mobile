@@ -68,6 +68,13 @@ class ShopOrdersNotifier extends Notifier<ShopOrdersState> {
     int quantity = 1,
     String shippingMethod = 'COD_PMB',
     String? pickupLocation,
+    String? courierCode,
+    String? courierService,
+    double? shippingCost,
+    String? recipientName,
+    String? recipientPhone,
+    String? destinationAddress,
+    String? destinationPostalCode,
     String? notes,
     String paymentMethod = 'SP',
   }) async {
@@ -78,6 +85,13 @@ class ShopOrdersNotifier extends Notifier<ShopOrdersState> {
         quantity: quantity,
         shippingMethod: shippingMethod,
         pickupLocation: pickupLocation,
+        courierCode: courierCode,
+        courierService: courierService,
+        shippingCost: shippingCost,
+        recipientName: recipientName,
+        recipientPhone: recipientPhone,
+        destinationAddress: destinationAddress,
+        destinationPostalCode: destinationPostalCode,
         notes: notes,
         paymentMethod: paymentMethod,
       );
@@ -140,6 +154,44 @@ class ShopOrdersNotifier extends Notifier<ShopOrdersState> {
         errorMessage: e.toString().replaceAll('Exception: ', ''),
       );
       return null;
+    }
+  }
+
+  Future<bool> shipOrder(dynamic orderId) async {
+    state = state.copyWith(isLoading: true, errorMessage: null);
+    try {
+      final res = await _datasource.shipOrder(orderId);
+      state = state.copyWith(
+        isLoading: false,
+        successMessage: res['message']?.toString() ?? 'Resi pengiriman berhasil diterbitkan.',
+      );
+      await loadAllOrders();
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: e.toString().replaceAll('Exception: ', ''),
+      );
+      return false;
+    }
+  }
+
+  Future<bool> confirmDelivery(dynamic orderId) async {
+    state = state.copyWith(isLoading: true, errorMessage: null);
+    try {
+      final res = await _datasource.confirmDelivery(orderId);
+      state = state.copyWith(
+        isLoading: false,
+        successMessage: res['message']?.toString() ?? 'Pesanan selesai dan dana telah dicairkan ke penjual.',
+      );
+      await loadAllOrders();
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: e.toString().replaceAll('Exception: ', ''),
+      );
+      return false;
     }
   }
 

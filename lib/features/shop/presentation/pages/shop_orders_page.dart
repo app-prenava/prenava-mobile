@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../providers/shop_order_providers.dart';
+import '../providers/shop_providers.dart';
 import '../../data/models/shop_order_model.dart';
 import '../widgets/duitku_qris_dialog.dart';
 
@@ -299,6 +300,86 @@ class _ShopOrdersPageState extends ConsumerState<ShopOrdersPage>
             ),
           ],
 
+          if (order.isNationalCourier && order.trackingNumber != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF0F9FF),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFBAE6FD)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Kurir: ${(order.courierCode ?? '').toUpperCase()} ${(order.courierService ?? '').toUpperCase()}',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0369A1)),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'No. Resi: ${order.trackingNumber}',
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF0C4A6E)),
+                  ),
+                  if (order.shippingStatus != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      'Status Ekspedisi: ${order.shippingStatus!.toUpperCase()}',
+                      style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+
+          if (order.isNationalCourier && (order.status == 'SHIPPED' || order.status == 'DELIVERED')) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.local_shipping_outlined, size: 16),
+                    label: const Text('Lacak Paket', style: TextStyle(fontSize: 12)),
+                    onPressed: () => _showTrackingDialog(order),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF0369A1),
+                      side: const BorderSide(color: Color(0xFF0369A1)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    icon: const Icon(Icons.check_circle_outline, size: 16),
+                    label: const Text('Pesanan Diterima', style: TextStyle(fontSize: 12)),
+                    onPressed: () async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      final ok = await ref.read(shopOrdersProvider.notifier).confirmDelivery(order.id);
+                      if (mounted) {
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text(ok
+                                ? 'Pesanan dikonfirmasi selesai. Dana telah dicairkan ke penjual.'
+                                : (ref.read(shopOrdersProvider).errorMessage ?? 'Gagal mengonfirmasi pesanan.')),
+                            backgroundColor: ok ? Colors.green : Colors.red,
+                          ),
+                        );
+                      }
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF2E7D32),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+
           if (isCompleted) ...[
             const SizedBox(height: 10),
             Container(
@@ -308,14 +389,16 @@ class _ShopOrdersPageState extends ConsumerState<ShopOrdersPage>
                 color: const Color(0xFFE8F5E9),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: const Row(
+              child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.check_circle, color: Color(0xFF2E7D32), size: 16),
-                  SizedBox(width: 6),
+                  const Icon(Icons.check_circle, color: Color(0xFF2E7D32), size: 16),
+                  const SizedBox(width: 6),
                   Text(
-                    'Barang telah diterima di PMB/Posyandu',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF2E7D32)),
+                    order.isNationalCourier
+                        ? 'Paket telah diterima oleh pembeli'
+                        : 'Barang telah diterima di PMB/Posyandu',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF2E7D32)),
                   ),
                 ],
               ),
@@ -412,7 +495,7 @@ class _ShopOrdersPageState extends ConsumerState<ShopOrdersPage>
             ],
           ),
 
-          if (isReadyForPickup) ...[
+          if (isReadyForPickup && !order.isNationalCourier) ...[
             const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
@@ -427,6 +510,56 @@ class _ShopOrdersPageState extends ConsumerState<ShopOrdersPage>
                   padding: const EdgeInsets.symmetric(vertical: 10),
                 ),
               ),
+            ),
+          ],
+
+          if (order.isNationalCourier && (order.status == 'PAID' || order.status == 'READY_FOR_PICKUP')) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                icon: const Icon(Icons.local_shipping_outlined, size: 18),
+                label: const Text('Proses & Request Pickup Kurir'),
+                onPressed: () async {
+                  final messenger = ScaffoldMessenger.of(context);
+                  final ok = await ref.read(shopOrdersProvider.notifier).shipOrder(order.id);
+                  if (mounted) {
+                    messenger.showSnackBar(
+                      SnackBar(
+                        content: Text(ok
+                            ? 'Pickup kurir berhasil dipesan dan nomor resi diterbitkan.'
+                            : (ref.read(shopOrdersProvider).errorMessage ?? 'Gagal memesan pickup kurir.')),
+                        backgroundColor: ok ? Colors.green : Colors.red,
+                      ),
+                    );
+                  }
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF0369A1),
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                ),
+              ),
+            ),
+          ],
+
+          if (order.isNationalCourier && order.trackingNumber != null) ...[
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    'Resi ${(order.courierCode ?? '').toUpperCase()}: ${order.trackingNumber}',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF0369A1)),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => _showTrackingDialog(order),
+                  child: const Text('Lacak', style: TextStyle(fontSize: 12)),
+                ),
+              ],
             ),
           ],
 
@@ -540,6 +673,76 @@ class _ShopOrdersPageState extends ConsumerState<ShopOrdersPage>
     );
   }
 
+  void _showTrackingDialog(ShopOrderModel order) async {
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => FutureBuilder<Map<String, dynamic>>(
+        future: ref.read(shopRemoteDatasourceProvider).getOrderTracking(order.id),
+        builder: (ctx, snapshot) {
+          final data = snapshot.data;
+          final history = (data?['shipping_history'] as List?) ?? order.shippingHistory;
+          final trackingNum = data?['tracking_number']?.toString() ?? order.trackingNumber ?? '-';
+          final courier = '${(data?['courier_code'] ?? order.courierCode ?? '').toString().toUpperCase()} ${(data?['courier_service'] ?? order.courierService ?? '').toString().toUpperCase()}'.trim();
+
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: const Text('Pelacakan Pengiriman', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: snapshot.connectionState == ConnectionState.waiting
+                  ? const SizedBox(height: 80, child: Center(child: CircularProgressIndicator()))
+                  : SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Ekspedisi: $courier', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 4),
+                          Text('No. Resi: $trackingNum', style: const TextStyle(fontSize: 13, color: Color(0xFF0369A1))),
+                          const Divider(height: 20),
+                          if (history.isEmpty)
+                            const Text('Belum ada riwayat pembaruan dari ekspedisi.', style: TextStyle(fontSize: 12, color: Colors.grey))
+                          else
+                            ...history.reversed.map((item) {
+                              final map = item is Map ? item : {};
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      (map['status'] ?? '-').toString().toUpperCase(),
+                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
+                                    ),
+                                    Text(
+                                      (map['note'] ?? '').toString(),
+                                      style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                                    ),
+                                    if (map['updated_at'] != null)
+                                      Text(
+                                        map['updated_at'].toString(),
+                                        style: const TextStyle(fontSize: 10, color: Color(0xFF94A3B8)),
+                                      ),
+                                  ],
+                                ),
+                              );
+                            }),
+                        ],
+                      ),
+                    ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogCtx),
+                child: const Text('Tutup'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildStatusBadge(String status) {
     Color bg;
     Color fg;
@@ -551,10 +754,25 @@ class _ShopOrdersPageState extends ConsumerState<ShopOrdersPage>
         fg = const Color(0xFFE65100);
         label = 'Menunggu Pembayaran';
         break;
+      case 'PAID':
+        bg = const Color(0xFFE0F2FE);
+        fg = const Color(0xFF0369A1);
+        label = 'Dibayar (Menunggu Kirim)';
+        break;
       case 'READY_FOR_PICKUP':
         bg = const Color(0xFFE0F2FE);
         fg = const Color(0xFF0369A1);
         label = 'Siap Diambil (COD)';
+        break;
+      case 'SHIPPED':
+        bg = const Color(0xFFEDE9FE);
+        fg = const Color(0xFF6D28D9);
+        label = 'Dalam Pengiriman';
+        break;
+      case 'DELIVERED':
+        bg = const Color(0xFFDCFCE7);
+        fg = const Color(0xFF15803D);
+        label = 'Paket Sampai';
         break;
       case 'COMPLETED':
         bg = const Color(0xFFE8F5E9);

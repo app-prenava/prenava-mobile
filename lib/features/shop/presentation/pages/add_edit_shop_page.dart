@@ -22,7 +22,12 @@ class _AddEditShopPageState extends ConsumerState<AddEditShopPage> {
   final _productNameController = TextEditingController();
   final _priceController = TextEditingController();
   final _stockController = TextEditingController(text: '1');
+  final _weightController = TextEditingController(text: '500');
+  final _originPostalController = TextEditingController();
   final _descriptionController = TextEditingController();
+
+  bool _allowCod = true;
+  bool _allowNationalCourier = true;
 
   Uint8List? _selectedImageBytes;
   XFile? _selectedImageXFile;
@@ -67,6 +72,10 @@ class _AddEditShopPageState extends ConsumerState<AddEditShopPage> {
       _productNameController.text = widget.product!.productName;
       _priceController.text = widget.product!.price;
       _stockController.text = (widget.product!.stock > 0 ? widget.product!.stock : 1).toString();
+      _weightController.text = (widget.product!.weightGram >= 50 ? widget.product!.weightGram : 500).toString();
+      _originPostalController.text = widget.product!.originPostalCode ?? '';
+      _allowCod = widget.product!.supportsCod;
+      _allowNationalCourier = widget.product!.supportsNationalCourier;
       _descriptionController.text = widget.product!.description ?? '';
       _selectedCategorySlug = widget.product!.category;
     }
@@ -77,6 +86,8 @@ class _AddEditShopPageState extends ConsumerState<AddEditShopPage> {
     _productNameController.dispose();
     _priceController.dispose();
     _stockController.dispose();
+    _weightController.dispose();
+    _originPostalController.dispose();
     _descriptionController.dispose();
     super.dispose();
   }
@@ -198,10 +209,33 @@ class _AddEditShopPageState extends ConsumerState<AddEditShopPage> {
       }
     }
 
+    if (!_allowCod && !_allowNationalCourier) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Pilih minimal satu metode pengiriman (COD atau Kurir Nasional)'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    final methods = <String>[];
+    if (_allowCod) {
+      methods.add('COD_PMB');
+      methods.add('COD_POSYANDU');
+    }
+    if (_allowNationalCourier) {
+      methods.add('NATIONAL_COURIER');
+    }
+
     final data = {
       'product_name': _productNameController.text.trim(),
       'price': _priceController.text.trim().replaceAll('.', ''),
       'stock': int.tryParse(_stockController.text.trim()) ?? 1,
+      'weight_gram': int.tryParse(_weightController.text.trim()) ?? 500,
+      'shipping_methods': methods.join(','),
+      if (_originPostalController.text.trim().isNotEmpty)
+        'origin_postal_code': _originPostalController.text.trim(),
       'url': widget.product?.url ?? '',
       'description': _descriptionController.text.trim(),
       if (_selectedCategorySlug != null) 'category': _selectedCategorySlug,
@@ -363,6 +397,68 @@ class _AddEditShopPageState extends ConsumerState<AddEditShopPage> {
                 }
                 return null;
               },
+            ),
+
+            const SizedBox(height: 20),
+
+            // Weight (gram) & Origin Postal Code
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _buildTextField(
+                    controller: _weightController,
+                    label: 'Berat Produk (gram)',
+                    hint: 'Contoh: 500',
+                    keyboardType: TextInputType.number,
+                    validator: (value) {
+                      final parsed = int.tryParse(value?.trim() ?? '');
+                      if (parsed == null || parsed < 50 || parsed > 50000) {
+                        return 'Berat 50 - 50.000 gr';
+                      }
+                      return null;
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildTextField(
+                    controller: _originPostalController,
+                    label: 'Kode Pos Asal',
+                    hint: 'Contoh: 40132',
+                    keyboardType: TextInputType.number,
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 16),
+
+            // Shipping Methods Selection
+            const Text(
+              'Metode Pengiriman Didukung',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.black87),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilterChip(
+                  label: const Text('COD PMB / Posyandu'),
+                  selected: _allowCod,
+                  selectedColor: const Color(0xFFFFE4E9),
+                  checkmarkColor: const Color(0xFFFA6978),
+                  onSelected: (v) => setState(() => _allowCod = v),
+                ),
+                FilterChip(
+                  label: const Text('Kurir Nasional (Biteship)'),
+                  selected: _allowNationalCourier,
+                  selectedColor: const Color(0xFFFFE4E9),
+                  checkmarkColor: const Color(0xFFFA6978),
+                  onSelected: (v) => setState(() => _allowNationalCourier = v),
+                ),
+              ],
             ),
 
             const SizedBox(height: 20),
