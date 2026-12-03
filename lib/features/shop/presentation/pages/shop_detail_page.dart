@@ -462,6 +462,7 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
                               if (res != null) {
                                 final orderNum = res['order_number']?.toString() ?? '';
                                 final totalAmt = (res['total_amount'] as num?)?.toDouble() ?? totalAmount;
+                                final gatewayName = res['payment']?['payment_gateway']?.toString() ?? 'DUITKU';
                                 final qrStr = res['payment']?['qr_string']?.toString();
                                 final payUrl = res['payment']?['payment_url']?.toString();
                                 final pin = res['handshake_pin']?.toString();
@@ -471,6 +472,7 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
                                     context,
                                     orderNumber: orderNum,
                                     totalAmount: totalAmt,
+                                    paymentGateway: gatewayName,
                                     qrString: qrStr,
                                     paymentUrl: payUrl,
                                     initialPin: pin,

@@ -9,6 +9,7 @@ import '../providers/shop_order_providers.dart';
 class DuitkuQrisDialog extends ConsumerStatefulWidget {
   final String orderNumber;
   final double totalAmount;
+  final String paymentGateway;
   final String? qrString;
   final String? paymentUrl;
   final String? initialPin;
@@ -18,6 +19,7 @@ class DuitkuQrisDialog extends ConsumerStatefulWidget {
     super.key,
     required this.orderNumber,
     required this.totalAmount,
+    this.paymentGateway = 'DUITKU',
     this.qrString,
     this.paymentUrl,
     this.initialPin,
@@ -28,6 +30,7 @@ class DuitkuQrisDialog extends ConsumerStatefulWidget {
     BuildContext context, {
     required String orderNumber,
     required double totalAmount,
+    String paymentGateway = 'DUITKU',
     String? qrString,
     String? paymentUrl,
     String? initialPin,
@@ -39,6 +42,7 @@ class DuitkuQrisDialog extends ConsumerStatefulWidget {
       builder: (context) => DuitkuQrisDialog(
         orderNumber: orderNumber,
         totalAmount: totalAmount,
+        paymentGateway: paymentGateway,
         qrString: qrString,
         paymentUrl: paymentUrl,
         initialPin: initialPin,
@@ -254,9 +258,11 @@ class _DuitkuQrisDialogState extends ConsumerState<DuitkuQrisDialog> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'Pembayaran QRIS',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    Text(
+                      widget.paymentGateway.toUpperCase() == 'MIDTRANS'
+                          ? 'Pembayaran Midtrans Snap'
+                          : 'Pembayaran QRIS',
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                     ),
                     IconButton(
                       icon: const Icon(Icons.close, size: 20, color: Colors.grey),
@@ -313,37 +319,81 @@ class _DuitkuQrisDialogState extends ConsumerState<DuitkuQrisDialog> {
                 ),
                 const SizedBox(height: 14),
 
-                // Local Native QR Code
-                Container(
-                  width: 200,
-                  height: 200,
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.grey[300]!),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.04),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
+                // Local Native QR Code (Duitku) or Midtrans Snap Portal Button
+                if (widget.paymentGateway.toUpperCase() == 'MIDTRANS' &&
+                    widget.paymentUrl != null &&
+                    widget.paymentUrl!.isNotEmpty)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0F9FF),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFFBAE6FD)),
+                    ),
+                    child: Column(
+                      children: [
+                        const Icon(Icons.payment_rounded, size: 42, color: Color(0xFF0369A1)),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Pilih metode bayar (QRIS, Virtual Account, GoPay, ShopeePay) melalui halaman aman Midtrans Snap.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12, color: Color(0xFF0C4A6E), height: 1.4),
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            icon: const Icon(Icons.open_in_new, size: 16),
+                            label: const Text('Buka Pembayaran Midtrans'),
+                            onPressed: () async {
+                              final uri = Uri.tryParse(widget.paymentUrl!);
+                              if (uri != null && await canLaunchUrl(uri)) {
+                                await launchUrl(uri, mode: LaunchMode.externalApplication);
+                              }
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF0369A1),
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Container(
+                    width: 200,
+                    height: 200,
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.grey[300]!),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.04),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Center(
+                      child: QrImageView(
+                        data: qrData,
+                        version: QrVersions.auto,
+                        size: 184.0,
+                        backgroundColor: Colors.white,
+                        errorStateBuilder: (cxt, err) {
+                          return const Center(
+                            child: Icon(Icons.qr_code_2, size: 100, color: Colors.grey),
+                          );
+                        },
                       ),
-                    ],
-                  ),
-                  child: Center(
-                    child: QrImageView(
-                      data: qrData,
-                      version: QrVersions.auto,
-                      size: 184.0,
-                      backgroundColor: Colors.white,
-                      errorStateBuilder: (cxt, err) {
-                        return const Center(
-                          child: Icon(Icons.qr_code_2, size: 100, color: Colors.grey),
-                        );
-                      },
                     ),
                   ),
-                ),
 
                 const SizedBox(height: 12),
                 Text(
