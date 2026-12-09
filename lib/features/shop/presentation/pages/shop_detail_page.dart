@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../auth/presentation/widgets/google_verification_modal.dart';
 import '../providers/shop_providers.dart';
+import '../widgets/shop_feedback_ui.dart';
 import 'shop_checkout_page.dart';
 
 class ShopDetailPage extends ConsumerStatefulWidget {
@@ -386,20 +387,15 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
                           Expanded(
                             child: OutlinedButton(
                               onPressed: () {
-                                showDialog(
-                                  context: context,
-                                  builder: (context) => AlertDialog(
-                                    title: const Text('Keranjang'),
-                                    content: const Text(
-                                        'Fitur keranjang akan segera hadir!'),
-                                    actions: [
-                                      TextButton(
-                                        onPressed: () =>
-                                            Navigator.pop(context),
-                                        child: const Text('OK'),
-                                      ),
-                                    ],
-                                  ),
+                                ShopActionModal.showInfo(
+                                  context,
+                                  icon: Icons.shopping_cart_outlined,
+                                  accentColor: const Color(0xFFFA6978),
+                                  iconBgColor: const Color(0xFFFFF1F3),
+                                  title: 'Fitur Keranjang Segera Hadir',
+                                  description:
+                                      'Saat ini Bunda dapat langsung membeli produk melalui tombol Beli Sekarang untuk proses checkout yang lebih cepat.',
+                                  buttonLabel: 'Mengerti',
                                 );
                               },
                               style: OutlinedButton.styleFrom(
@@ -860,25 +856,15 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
   }
 
   Future<void> _deleteReview(int reviewId, int productId) async {
-    final shouldDelete = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Hapus Ulasan'),
-        content: const Text('Apakah kamu yakin ingin menghapus ulasan ini?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Batal'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text(
-              'Hapus',
-              style: TextStyle(color: Color(0xFFFA6978)),
-            ),
-          ),
-        ],
-      ),
+    final shouldDelete = await ShopActionModal.showConfirm(
+      context,
+      icon: Icons.delete_outline_rounded,
+      accentColor: const Color(0xFFDC2626),
+      iconBgColor: const Color(0xFFFEF2F2),
+      title: 'Hapus Ulasan?',
+      description: 'Ulasan yang sudah dihapus tidak dapat dikembalikan lagi.',
+      confirmLabel: 'Hapus',
+      cancelLabel: 'Batal',
     );
 
     if (shouldDelete != true) return;
@@ -891,21 +877,19 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
       await ref.read(shopNotifierProvider.notifier).refreshProducts();
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Ulasan berhasil dihapus'),
-          backgroundColor: Color(0xFFFA6978),
-        ),
+      ShopToast.show(
+        context,
+        title: 'Ulasan Dihapus',
+        message: 'Ulasan Anda berhasil dihapus dari produk ini.',
+        type: ShopToastType.info,
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Gagal menghapus ulasan: ${e.toString().replaceAll('Exception: ', '')}',
-          ),
-          backgroundColor: Colors.red,
-        ),
+      ShopToast.show(
+        context,
+        title: 'Gagal Menghapus Ulasan',
+        message: e.toString().replaceAll('Exception: ', ''),
+        type: ShopToastType.error,
       );
     }
   }

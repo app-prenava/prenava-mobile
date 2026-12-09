@@ -7,6 +7,7 @@ import '../../domain/entities/product.dart';
 import '../providers/shop_order_providers.dart';
 import '../providers/shop_providers.dart';
 import '../widgets/duitku_qris_dialog.dart';
+import '../widgets/shop_feedback_ui.dart';
 import 'shop_orders_page.dart';
 
 class ShopCheckoutPage extends ConsumerStatefulWidget {
@@ -325,137 +326,156 @@ class _ShopCheckoutPageState extends ConsumerState<ShopCheckoutPage> {
     final pin = isNationalOrder ? null : orderData['handshake_pin']?.toString();
     final isMidtrans = gatewayName.toUpperCase() == 'MIDTRANS';
 
-    final action = await showDialog<String>(
+    final action = await showGeneralDialog<String>(
       context: context,
       barrierDismissible: false,
-      builder: (dialogCtx) => Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        backgroundColor: Colors.white,
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFECFDF5),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.check_circle_rounded,
-                  color: Color(0xFF059669),
-                  size: 36,
-                ),
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                'Pesanan Berhasil Dibuat',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.bold,
-                  color: _textPrimary,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Stok produk telah diamankan selama 15 menit. Selesaikan pembayaran agar pesanan segera diproses.',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  color: _textSecondary,
-                  height: 1.45,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: _surfaceBg,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: _borderColor),
-                ),
+      barrierLabel: 'Pesanan Berhasil Dibuat',
+      barrierColor: Colors.black.withValues(alpha: 0.48),
+      transitionDuration: const Duration(milliseconds: 240),
+      pageBuilder: (ctx, _, __) => const SizedBox.shrink(),
+      transitionBuilder: (dialogCtx, animation, _, __) {
+        final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutBack);
+        return FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.92, end: 1.0).animate(curved),
+            child: Dialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              backgroundColor: Colors.white,
+              elevation: 0,
+              insetPadding: const EdgeInsets.symmetric(horizontal: 22),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    _summaryRow('No. Pesanan', orderNumber, boldValue: true),
-                    const SizedBox(height: 6),
-                    _summaryRow(
-                      'Pengiriman',
-                      isNationalOrder
-                          ? 'Kurir Nasional (${(_selectedRate?['courier_name'] ?? '').toString()})'
-                          : 'COD PMB / Posyandu',
+                    Container(
+                      width: 62,
+                      height: 62,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFECFDF5),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: const Color(0xFF059669).withValues(alpha: 0.22),
+                          width: 4,
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.check_circle_rounded,
+                        color: Color(0xFF059669),
+                        size: 36,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'Pesanan Berhasil Dibuat',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                        color: _textPrimary,
+                      ),
                     ),
                     const SizedBox(height: 6),
-                    _summaryRow(
-                      'Gateway Bayar',
-                      isMidtrans ? 'Midtrans Snap' : 'Duitku QRIS',
+                    const Text(
+                      'Stok produk telah diamankan selama 15 menit. Selesaikan pembayaran agar pesanan segera diproses.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: _textSecondary,
+                        height: 1.45,
+                      ),
                     ),
-                    const Divider(height: 16),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Total Tagihan',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: _textPrimary,
+                    const SizedBox(height: 16),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: _surfaceBg,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: _borderColor),
+                      ),
+                      child: Column(
+                        children: [
+                          _summaryRow('No. Pesanan', orderNumber, boldValue: true),
+                          const SizedBox(height: 6),
+                          _summaryRow(
+                            'Pengiriman',
+                            isNationalOrder
+                                ? 'Kurir Nasional (${(_selectedRate?['courier_name'] ?? '').toString()})'
+                                : 'COD PMB / Posyandu',
+                          ),
+                          const SizedBox(height: 6),
+                          _summaryRow(
+                            'Gateway Bayar',
+                            isMidtrans ? 'Midtrans Snap' : 'Duitku QRIS',
+                          ),
+                          const Divider(height: 16),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'Total Tagihan',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                  color: _textPrimary,
+                                ),
+                              ),
+                              Text(
+                                _currencyFormat.format(totalAmt),
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
+                                  color: _primaryColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: () => Navigator.of(dialogCtx).pop('pay_now'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _primaryColor,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        Text(
-                          _currencyFormat.format(totalAmt),
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                            color: _primaryColor,
-                          ),
+                        child: Text(
+                          isMidtrans ? 'Bayar Sekarang via Midtrans' : 'Bayar Sekarang',
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                         ),
-                      ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: TextButton(
+                        onPressed: () => Navigator.of(dialogCtx).pop('pay_later'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: _textSecondary,
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                        ),
+                        child: const Text(
+                          'Bayar Nanti (Ke Pesanan Saya)',
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                        ),
+                      ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 18),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.of(dialogCtx).pop('pay_now'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _primaryColor,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  child: Text(
-                    isMidtrans ? 'Bayar Sekarang via Midtrans' : 'Bayar Sekarang',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: TextButton(
-                  onPressed: () => Navigator.of(dialogCtx).pop('pay_later'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: _textSecondary,
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                  ),
-                  child: const Text(
-                    'Bayar Nanti (Ke Pesanan Saya)',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
 
     if (!mounted) return;
@@ -491,11 +511,11 @@ class _ShopCheckoutPageState extends ConsumerState<ShopCheckoutPage> {
 
   void _showSnack(String message, {bool isError = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isError ? const Color(0xFFDC2626) : const Color(0xFF059669),
-      ),
+    ShopToast.show(
+      context,
+      title: isError ? 'Periksa Data Checkout' : 'Berhasil',
+      message: message,
+      type: isError ? ShopToastType.error : ShopToastType.success,
     );
   }
 

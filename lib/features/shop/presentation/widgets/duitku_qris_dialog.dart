@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../providers/shop_order_providers.dart';
+import 'shop_feedback_ui.dart';
 
 class DuitkuQrisDialog extends ConsumerStatefulWidget {
   final String orderNumber;
@@ -42,20 +43,33 @@ class DuitkuQrisDialog extends ConsumerStatefulWidget {
     String? initialPin,
     VoidCallback? onPaymentSuccess,
   }) {
-    return showDialog<bool>(
+    return showGeneralDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => DuitkuQrisDialog(
-        orderNumber: orderNumber,
-        totalAmount: totalAmount,
-        paymentGateway: paymentGateway,
-        isNationalCourier: isNationalCourier,
-        platformFee: platformFee,
-        qrString: qrString,
-        paymentUrl: paymentUrl,
-        initialPin: initialPin,
-        onPaymentSuccess: onPaymentSuccess,
-      ),
+      barrierLabel: 'Pembayaran Pesanan',
+      barrierColor: Colors.black.withValues(alpha: 0.5),
+      transitionDuration: const Duration(milliseconds: 240),
+      pageBuilder: (ctx, _, __) => const SizedBox.shrink(),
+      transitionBuilder: (ctx, animation, _, __) {
+        final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutBack);
+        return FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.92, end: 1.0).animate(curved),
+            child: DuitkuQrisDialog(
+              orderNumber: orderNumber,
+              totalAmount: totalAmount,
+              paymentGateway: paymentGateway,
+              isNationalCourier: isNationalCourier,
+              platformFee: platformFee,
+              qrString: qrString,
+              paymentUrl: paymentUrl,
+              initialPin: initialPin,
+              onPaymentSuccess: onPaymentSuccess,
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -126,16 +140,14 @@ class _DuitkuQrisDialogState extends ConsumerState<DuitkuQrisDialog> {
       }
     } else if (showFeedback) {
       final isMidtrans = widget.paymentGateway.toUpperCase() == 'MIDTRANS';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            isMidtrans
-                ? 'Pembayaran belum terdeteksi. Silakan selesaikan transaksi melalui Midtrans.'
-                : 'Pembayaran belum terdeteksi. Silakan selesaikan transaksi QRIS.',
-          ),
-          backgroundColor: Colors.orange,
-          duration: const Duration(seconds: 2),
-        ),
+      ShopToast.show(
+        context,
+        title: 'Menunggu Pembayaran',
+        message: isMidtrans
+            ? 'Pembayaran belum terdeteksi. Silakan selesaikan transaksi melalui Midtrans.'
+            : 'Pembayaran belum terdeteksi. Silakan selesaikan transaksi QRIS.',
+        type: ShopToastType.warning,
+        duration: const Duration(seconds: 2),
       );
     }
   }
@@ -164,11 +176,11 @@ class _DuitkuQrisDialogState extends ConsumerState<DuitkuQrisDialog> {
         widget.onPaymentSuccess!();
       }
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Simulasi pembayaran gagal atau pesanan sudah dibayar.'),
-          backgroundColor: Colors.red,
-        ),
+      ShopToast.show(
+        context,
+        title: 'Simulasi Gagal',
+        message: 'Simulasi pembayaran gagal atau pesanan sudah dibayar sebelumnya.',
+        type: ShopToastType.error,
       );
     }
   }
@@ -202,14 +214,24 @@ class _DuitkuQrisDialogState extends ConsumerState<DuitkuQrisDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (_isPaid) ...[
-                Container(
-                  width: 72,
-                  height: 72,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFE8F5E9),
-                    shape: BoxShape.circle,
+                TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0.75, end: 1.0),
+                  duration: const Duration(milliseconds: 320),
+                  curve: Curves.easeOutBack,
+                  builder: (_, scale, child) => Transform.scale(scale: scale, child: child),
+                  child: Container(
+                    width: 72,
+                    height: 72,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFECFDF5),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: const Color(0xFF059669).withValues(alpha: 0.22),
+                        width: 4,
+                      ),
+                    ),
+                    child: const Icon(Icons.check_circle_rounded, color: Color(0xFF059669), size: 46),
                   ),
-                  child: const Icon(Icons.check_circle, color: Color(0xFF2E7D32), size: 48),
                 ),
                 const SizedBox(height: 16),
                 const Text(

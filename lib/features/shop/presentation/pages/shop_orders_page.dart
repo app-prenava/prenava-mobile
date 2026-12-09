@@ -7,6 +7,7 @@ import '../providers/shop_order_providers.dart';
 import '../providers/shop_providers.dart';
 import '../../data/models/shop_order_model.dart';
 import '../widgets/duitku_qris_dialog.dart';
+import '../widgets/shop_feedback_ui.dart';
 
 class ShopOrdersPage extends ConsumerStatefulWidget {
   const ShopOrdersPage({super.key});
@@ -360,11 +361,12 @@ class _ShopOrdersPageState extends ConsumerState<ShopOrdersPage>
                     icon: const Icon(Icons.copy_rounded, size: 18, color: Color(0xFF0369A1)),
                     onPressed: () {
                       Clipboard.setData(ClipboardData(text: order.trackingNumber!));
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Nomor resi disalin ke clipboard.'),
-                          duration: Duration(seconds: 2),
-                        ),
+                      ShopToast.show(
+                        context,
+                        title: 'Nomor Resi Disalin',
+                        message: order.trackingNumber,
+                        type: ShopToastType.info,
+                        duration: const Duration(seconds: 2),
                       );
                     },
                   ),
@@ -638,16 +640,15 @@ class _ShopOrdersPageState extends ConsumerState<ShopOrdersPage>
                 icon: const Icon(Icons.local_shipping_outlined, size: 18),
                 label: const Text('Proses & Request Pickup Kurir'),
                 onPressed: () async {
-                  final messenger = ScaffoldMessenger.of(context);
                   final ok = await ref.read(shopOrdersProvider.notifier).shipOrder(order.id);
                   if (mounted) {
-                    messenger.showSnackBar(
-                      SnackBar(
-                        content: Text(ok
-                            ? 'Pickup kurir berhasil dipesan dan nomor resi diterbitkan.'
-                            : (ref.read(shopOrdersProvider).errorMessage ?? 'Gagal memesan pickup kurir.')),
-                        backgroundColor: ok ? Colors.green : Colors.red,
-                      ),
+                    ShopToast.show(
+                      context,
+                      title: ok ? 'Resi Berhasil Diterbitkan' : 'Gagal Memesan Pickup',
+                      message: ok
+                          ? 'Permintaan pickup kurir berhasil diproses dan nomor resi sudah aktif.'
+                          : (ref.read(shopOrdersProvider).errorMessage ?? 'Terjadi kendala saat menghubungi ekspedisi.'),
+                      type: ok ? ShopToastType.success : ShopToastType.error,
                     );
                   }
                 },
@@ -698,11 +699,12 @@ class _ShopOrdersPageState extends ConsumerState<ShopOrdersPage>
                     icon: const Icon(Icons.copy_rounded, size: 18, color: Color(0xFF0369A1)),
                     onPressed: () {
                       Clipboard.setData(ClipboardData(text: order.trackingNumber!));
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Nomor resi disalin ke clipboard.'),
-                          duration: Duration(seconds: 2),
-                        ),
+                      ShopToast.show(
+                        context,
+                        title: 'Nomor Resi Disalin',
+                        message: order.trackingNumber,
+                        type: ShopToastType.info,
+                        duration: const Duration(seconds: 2),
                       );
                     },
                   ),
@@ -750,96 +752,211 @@ class _ShopOrdersPageState extends ConsumerState<ShopOrdersPage>
     final pinController = TextEditingController();
     bool isSubmitting = false;
 
-    showDialog(
+    showGeneralDialog(
       context: context,
-      builder: (dialogCtx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Text('Verifikasi PIN Handshake', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'Minta pembeli untuk menunjukkan 4 digit PIN yang tertera pada aplikasi Prenava miliknya.',
-                style: TextStyle(fontSize: 13, color: Colors.grey, height: 1.4),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: pinController,
-                keyboardType: TextInputType.number,
-                maxLength: 4,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, letterSpacing: 8),
-                decoration: InputDecoration(
-                  counterText: '',
-                  hintText: '0000',
-                  hintStyle: TextStyle(color: Colors.grey[300]),
-                  filled: true,
-                  fillColor: const Color(0xFFF8F9FA),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      barrierDismissible: true,
+      barrierLabel: 'Verifikasi PIN Handshake',
+      barrierColor: Colors.black.withValues(alpha: 0.48),
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (ctx, _, __) => const SizedBox.shrink(),
+      transitionBuilder: (dialogCtx, animation, _, __) {
+        final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutBack);
+        return FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.92, end: 1.0).animate(curved),
+            child: StatefulBuilder(
+              builder: (ctx, setDialogState) => Dialog(
+                backgroundColor: Colors.white,
+                elevation: 0,
+                insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 56,
+                        height: 56,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFECFDF5),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: const Color(0xFF059669).withValues(alpha: 0.22),
+                            width: 4,
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.verified_user_outlined,
+                          color: Color(0xFF059669),
+                          size: 28,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      const Text(
+                        'Verifikasi PIN Serah Terima',
+                        style: TextStyle(
+                          fontSize: 16.5,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF1E293B),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Minta pembeli menunjukkan 4 digit PIN COD yang tertera pada halaman Pesanan di aplikasinya.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B), height: 1.45),
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: pinController,
+                        keyboardType: TextInputType.number,
+                        maxLength: 4,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 26,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 10,
+                          color: Color(0xFF1E293B),
+                        ),
+                        decoration: InputDecoration(
+                          counterText: '',
+                          hintText: '0000',
+                          hintStyle: const TextStyle(color: Color(0xFFCBD5E1), letterSpacing: 10),
+                          filled: true,
+                          fillColor: const Color(0xFFF8FAFC),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(color: Color(0xFF059669), width: 1.5),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => Navigator.pop(dialogCtx),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: const Color(0xFF475569),
+                                side: const BorderSide(color: Color(0xFFE2E8F0)),
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                              child: const Text('Batal', style: TextStyle(fontWeight: FontWeight.w600)),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: ElevatedButton(
+                              onPressed: isSubmitting
+                                  ? null
+                                  : () async {
+                                      final pin = pinController.text.trim();
+                                      if (pin.length != 4) return;
+                                      setDialogState(() => isSubmitting = true);
+
+                                      final nav = Navigator.of(dialogCtx);
+                                      final success = await ref
+                                          .read(shopOrdersProvider.notifier)
+                                          .verifyHandshakePin(order.id, pin);
+
+                                      if (mounted) {
+                                        nav.pop();
+                                        ShopToast.show(
+                                          context,
+                                          title: success ? 'Serah Terima Berhasil' : 'Verifikasi PIN Gagal',
+                                          message: success
+                                              ? 'Dana penjualan telah masuk ke saldo aktif dompet Anda.'
+                                              : 'PIN 4 digit tidak cocok. Silakan cek kembali bersama pembeli.',
+                                          type: success ? ShopToastType.success : ShopToastType.error,
+                                        );
+                                      }
+                                    },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF059669),
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                              child: isSubmitting
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                    )
+                                  : const Text('Verifikasi', style: TextStyle(fontWeight: FontWeight.bold)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogCtx),
-              child: const Text('Batal'),
             ),
-            ElevatedButton(
-              onPressed: isSubmitting
-                  ? null
-                  : () async {
-                      final pin = pinController.text.trim();
-                      if (pin.length != 4) return;
-                      setDialogState(() => isSubmitting = true);
+          ),
+        );
+      },
+    );
+  }
 
-                      final nav = Navigator.of(dialogCtx);
-                      final messenger = ScaffoldMessenger.of(context);
-
-                      final success = await ref
-                          .read(shopOrdersProvider.notifier)
-                          .verifyHandshakePin(order.id, pin);
-
-                      if (mounted) {
-                        nav.pop();
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              success
-                                  ? 'Serah terima berhasil diverifikasi! Dana penjualan telah masuk ke dompet Anda.'
-                                  : 'PIN salah atau verifikasi gagal.',
-                            ),
-                            backgroundColor: success ? Colors.green : Colors.red,
-                          ),
-                        );
-                      }
-                    },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF2E7D32),
-                foregroundColor: Colors.white,
-              ),
-              child: isSubmitting
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : const Text('Verifikasi'),
+  Future<void> _confirmDeliveryAction(ShopOrderModel order) async {
+    final firstItemName = order.items.isNotEmpty ? order.items.first.productName : order.orderNumber;
+    final confirmed = await ShopActionModal.showConfirm(
+      context,
+      icon: Icons.inventory_2_outlined,
+      accentColor: const Color(0xFF059669),
+      iconBgColor: const Color(0xFFECFDF5),
+      title: 'Konfirmasi Paket Diterima?',
+      description:
+          'Pastikan paket yang Bunda terima sudah sesuai pesanan dan dalam kondisi baik. Setelah dikonfirmasi, pesanan akan ditandai selesai.',
+      confirmLabel: 'Ya, Sudah Diterima',
+      cancelLabel: 'Periksa Lagi',
+      detailCard: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF8FAFC),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              order.orderNumber,
+              style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              firstItemName,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
             ),
           ],
         ),
       ),
     );
-  }
 
-  Future<void> _confirmDeliveryAction(ShopOrderModel order) async {
-    final messenger = ScaffoldMessenger.of(context);
+    if (confirmed != true || !mounted) return;
+
     final ok = await ref.read(shopOrdersProvider.notifier).confirmDelivery(order.id);
     if (mounted) {
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(ok
-              ? 'Pesanan dikonfirmasi selesai. Dana telah dicairkan ke penjual.'
-              : (ref.read(shopOrdersProvider).errorMessage ?? 'Gagal mengonfirmasi pesanan.')),
-          backgroundColor: ok ? Colors.green : Colors.red,
-        ),
+      ShopToast.show(
+        context,
+        title: ok ? 'Pesanan Selesai' : 'Konfirmasi Gagal',
+        message: ok
+            ? 'Terima kasih Bunda! Paket telah dikonfirmasi diterima dengan baik.'
+            : (ref.read(shopOrdersProvider).errorMessage ?? 'Gagal mengonfirmasi penerimaan paket.'),
+        type: ok ? ShopToastType.success : ShopToastType.error,
       );
     }
   }
@@ -1138,11 +1255,12 @@ class _ShopOrdersPageState extends ConsumerState<ShopOrdersPage>
                                             InkWell(
                                               onTap: () {
                                                 Clipboard.setData(ClipboardData(text: trackingNum));
-                                                ScaffoldMessenger.of(context).showSnackBar(
-                                                  const SnackBar(
-                                                    content: Text('Nomor resi disalin ke clipboard.'),
-                                                    duration: Duration(seconds: 2),
-                                                  ),
+                                                ShopToast.show(
+                                                  context,
+                                                  title: 'Nomor Resi Disalin',
+                                                  message: trackingNum,
+                                                  type: ShopToastType.info,
+                                                  duration: const Duration(seconds: 2),
                                                 );
                                               },
                                               borderRadius: BorderRadius.circular(6),
