@@ -440,7 +440,30 @@ class ShopRemoteDatasource {
     }
   }
 
-  // GET /api/v1/payment/duitku/check-status/{orderNumber} - Cek status pembayaran QRIS Duitku
+  // GET /api/v1/payment/active-gateway - Info gateway pembayaran aktif (Midtrans / Duitku)
+  Future<Map<String, dynamic>> getActivePaymentGateway() async {
+    try {
+      final response = await _dio.get('/v1/payment/active-gateway');
+      if (response.statusCode == 200 && response.data != null) {
+        return (response.data['data'] as Map<String, dynamic>?) ?? {};
+      }
+      return {
+        'provider': 'DUITKU',
+        'display_name': 'Duitku',
+        'environment': 'sandbox',
+        'platform_fee': 1500.0,
+      };
+    } on DioException {
+      return {
+        'provider': 'DUITKU',
+        'display_name': 'Duitku',
+        'environment': 'sandbox',
+        'platform_fee': 1500.0,
+      };
+    }
+  }
+
+  // GET /api/v1/payment/duitku/check-status/{orderNumber} - Cek status pembayaran (Midtrans / Duitku)
   Future<Map<String, dynamic>> checkDuitkuPaymentStatus(String orderNumber) async {
     try {
       final response = await _dio.get('/v1/payment/duitku/check-status/$orderNumber');
@@ -480,9 +503,15 @@ class ShopRemoteDatasource {
   }
 
   // GET /api/v1/shop/orders/{id}/tracking - Pelacakan status pengiriman
-  Future<Map<String, dynamic>> getOrderTracking(dynamic orderId) async {
+  Future<Map<String, dynamic>> getOrderTracking(
+    dynamic orderId, {
+    bool force = false,
+  }) async {
     try {
-      final response = await _dio.get('/v1/shop/orders/$orderId/tracking');
+      final response = await _dio.get(
+        '/v1/shop/orders/$orderId/tracking',
+        queryParameters: force ? {'force': 1} : null,
+      );
       if (response.statusCode == 200 && response.data != null) {
         return (response.data['data'] as Map<String, dynamic>?) ?? {};
       }

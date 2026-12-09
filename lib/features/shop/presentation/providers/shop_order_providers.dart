@@ -144,11 +144,15 @@ class ShopOrdersNotifier extends Notifier<ShopOrdersState> {
     }
   }
 
-  Future<String?> simulateSandboxPayment(String orderNumber) async {
+  Future<Map<String, dynamic>?> simulateSandboxPayment(String orderNumber) async {
     try {
       final res = await _datasource.simulateSandboxPayment(orderNumber);
       await loadAllOrders();
-      return res['data']?['handshake_pin']?.toString();
+      final data = res['data'];
+      if (data is Map<String, dynamic>) {
+        return data;
+      }
+      return {'order_number': orderNumber};
     } catch (e) {
       state = state.copyWith(
         errorMessage: e.toString().replaceAll('Exception: ', ''),

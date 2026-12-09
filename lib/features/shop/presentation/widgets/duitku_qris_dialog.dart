@@ -10,6 +10,8 @@ class DuitkuQrisDialog extends ConsumerStatefulWidget {
   final String orderNumber;
   final double totalAmount;
   final String paymentGateway;
+  final bool isNationalCourier;
+  final double? platformFee;
   final String? qrString;
   final String? paymentUrl;
   final String? initialPin;
@@ -20,29 +22,35 @@ class DuitkuQrisDialog extends ConsumerStatefulWidget {
     required this.orderNumber,
     required this.totalAmount,
     this.paymentGateway = 'DUITKU',
+    this.isNationalCourier = false,
+    this.platformFee,
     this.qrString,
     this.paymentUrl,
     this.initialPin,
     this.onPaymentSuccess,
   });
 
-  static Future<void> show(
+  static Future<bool?> show(
     BuildContext context, {
     required String orderNumber,
     required double totalAmount,
     String paymentGateway = 'DUITKU',
+    bool isNationalCourier = false,
+    double? platformFee,
     String? qrString,
     String? paymentUrl,
     String? initialPin,
     VoidCallback? onPaymentSuccess,
   }) {
-    return showDialog(
+    return showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (context) => DuitkuQrisDialog(
         orderNumber: orderNumber,
         totalAmount: totalAmount,
         paymentGateway: paymentGateway,
+        isNationalCourier: isNationalCourier,
+        platformFee: platformFee,
         qrString: qrString,
         paymentUrl: paymentUrl,
         initialPin: initialPin,
@@ -117,11 +125,16 @@ class _DuitkuQrisDialogState extends ConsumerState<DuitkuQrisDialog> {
         widget.onPaymentSuccess!();
       }
     } else if (showFeedback) {
+      final isMidtrans = widget.paymentGateway.toUpperCase() == 'MIDTRANS';
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Pembayaran belum terdeteksi. Silakan selesaikan transaksi QRIS.'),
+        SnackBar(
+          content: Text(
+            isMidtrans
+                ? 'Pembayaran belum terdeteksi. Silakan selesaikan transaksi melalui Midtrans.'
+                : 'Pembayaran belum terdeteksi. Silakan selesaikan transaksi QRIS.',
+          ),
           backgroundColor: Colors.orange,
-          duration: Duration(seconds: 2),
+          duration: const Duration(seconds: 2),
         ),
       );
     }
@@ -131,17 +144,20 @@ class _DuitkuQrisDialogState extends ConsumerState<DuitkuQrisDialog> {
     if (_isSimulating) return;
     setState(() => _isSimulating = true);
 
-    final pin = await ref
+    final result = await ref
         .read(shopOrdersProvider.notifier)
         .simulateSandboxPayment(widget.orderNumber);
 
     if (!mounted) return;
     setState(() => _isSimulating = false);
 
-    if (pin != null || _isPaid) {
+    if (result != null || _isPaid) {
       _pollingTimer?.cancel();
+      final pin = result?['handshake_pin']?.toString();
       setState(() {
-        if (pin != null) _currentPin = pin;
+        if (!widget.isNationalCourier && pin != null && pin.isNotEmpty) {
+          _currentPin = pin;
+        }
         _isPaid = true;
       });
       if (widget.onPaymentSuccess != null) {
@@ -205,13 +221,15 @@ class _DuitkuQrisDialogState extends ConsumerState<DuitkuQrisDialog> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  'Dana Anda tersimpan aman di Rekber Prenava. Silakan temui penjual di PMB/Posyandu dan tunjukkan PIN Serah Terima Anda.',
+                Text(
+                  widget.isNationalCourier
+                      ? 'Dana Anda tersimpan aman di Rekber Prenava. Pesanan telah diteruskan ke penjual untuk diproses dan dikirim via kurir nasional.'
+                      : 'Dana Anda tersimpan aman di Rekber Prenava. Silakan temui penjual di PMB/Posyandu dan tunjukkan PIN Serah Terima Anda.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.4),
+                  style: const TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.4),
                 ),
                 const SizedBox(height: 16),
-                if (_currentPin != null) ...[
+                if (!widget.isNationalCourier && _currentPin != null && _currentPin!.isNotEmpty) ...[
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                     decoration: BoxDecoration(
@@ -243,7 +261,7 @@ class _DuitkuQrisDialogState extends ConsumerState<DuitkuQrisDialog> {
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
-                    onPressed: () => Navigator.of(context).pop(),
+                    onPressed: () => Navigator.of(context).pop(true),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFFFA6978),
                       foregroundColor: Colors.white,
@@ -279,9 +297,11 @@ class _DuitkuQrisDialogState extends ConsumerState<DuitkuQrisDialog> {
                     color: Color(0xFFFA6978),
                   ),
                 ),
-                const Text(
-                  'Sudah termasuk biaya platform Rp 1.500',
-                  style: TextStyle(fontSize: 11, color: Colors.grey),
+                Text(
+                  widget.platformFee != null
+                      ? 'Sudah termasuk biaya layanan ${currencyFormat.format(widget.platformFee)}'
+                      : 'Sudah termasuk biaya layanan Rekber Prenava',
+                  style: const TextStyle(fontSize: 11, color: Colors.grey),
                 ),
                 const SizedBox(height: 12),
 
@@ -423,7 +443,9 @@ class _DuitkuQrisDialogState extends ConsumerState<DuitkuQrisDialog> {
                   ),
                 ),
 
-                if (widget.paymentUrl != null && widget.paymentUrl!.isNotEmpty) ...[
+                if (widget.paymentGateway.toUpperCase() != 'MIDTRANS' &&
+                    widget.paymentUrl != null &&
+                    widget.paymentUrl!.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   TextButton.icon(
                     onPressed: _launchPaymentUrl,
@@ -462,7 +484,7 @@ class _DuitkuQrisDialogState extends ConsumerState<DuitkuQrisDialog> {
                                 )
                               : const Icon(Icons.flash_on, size: 16, color: Color(0xFFD97706)),
                           label: const Text(
-                            '⚡ Simulasi Bayar Sukses (Sandbox)',
+                            'Simulasi Bayar Sukses (Sandbox)',
                             style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFFD97706)),
                           ),
                           style: OutlinedButton.styleFrom(

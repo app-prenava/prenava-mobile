@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -166,6 +167,10 @@ class _ShopOrdersPageState extends ConsumerState<ShopOrdersPage>
               _buildStatusBadge(order.status),
             ],
           ),
+          if (order.status != 'CANCELLED') ...[
+            const SizedBox(height: 12),
+            _buildMiniStepper(order),
+          ],
           const SizedBox(height: 12),
           const Divider(height: 1),
           const SizedBox(height: 12),
@@ -240,8 +245,8 @@ class _ShopOrdersPageState extends ConsumerState<ShopOrdersPage>
             ),
           ],
 
-          // PIN Serah Terima (Jika status READY_FOR_PICKUP)
-          if (isReadyForPickup && order.handshakePin != null) ...[
+          // PIN Serah Terima (KHUSUS COD lokal, TIDAK tampil untuk Kurir Nasional)
+          if (!order.isNationalCourier && isReadyForPickup && order.handshakePin != null) ...[
             const SizedBox(height: 12),
             Container(
               width: double.infinity,
@@ -275,28 +280,43 @@ class _ShopOrdersPageState extends ConsumerState<ShopOrdersPage>
 
           if (isPendingPayment) ...[
             const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                icon: const Icon(Icons.qr_code_2, size: 18),
-                label: const Text('Bayar Sekarang via QRIS'),
-                onPressed: () {
-                  DuitkuQrisDialog.show(
-                    context,
-                    orderNumber: order.orderNumber,
-                    totalAmount: order.totalAmount,
-                    qrString: order.payment?.qrString,
-                    paymentUrl: order.payment?.paymentUrl,
-                    initialPin: order.handshakePin,
-                  );
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFFA6978),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                ),
-              ),
+            Builder(
+              builder: (_) {
+                final gateway = (order.payment?.paymentGateway ?? 'DUITKU').toUpperCase();
+                final isMidtrans = gateway == 'MIDTRANS';
+                return SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    icon: Icon(
+                      isMidtrans ? Icons.payment_rounded : Icons.qr_code_2,
+                      size: 18,
+                    ),
+                    label: Text(
+                      isMidtrans ? 'Bayar Sekarang via Midtrans' : 'Bayar Sekarang via QRIS',
+                    ),
+                    onPressed: () {
+                      DuitkuQrisDialog.show(
+                        context,
+                        orderNumber: order.orderNumber,
+                        totalAmount: order.totalAmount,
+                        paymentGateway: gateway,
+                        isNationalCourier: order.isNationalCourier,
+                        platformFee: order.platformFee,
+                        qrString: order.payment?.qrString,
+                        paymentUrl: order.payment?.paymentUrl,
+                        initialPin: order.isNationalCourier ? null : order.handshakePin,
+                      );
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFFA6978),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                    ),
+                  ),
+                );
+              },
             ),
           ],
 
@@ -310,31 +330,54 @@ class _ShopOrdersPageState extends ConsumerState<ShopOrdersPage>
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: const Color(0xFFBAE6FD)),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Row(
                 children: [
-                  Text(
-                    'Kurir: ${(order.courierCode ?? '').toUpperCase()} ${(order.courierService ?? '').toUpperCase()}',
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0369A1)),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'No. Resi: ${order.trackingNumber}',
-                    style: const TextStyle(fontSize: 12, color: Color(0xFF0C4A6E)),
-                  ),
-                  if (order.shippingStatus != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      'Status Ekspedisi: ${order.shippingStatus!.toUpperCase()}',
-                      style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Kurir: ${(order.courierCode ?? '').toUpperCase()} ${(order.courierService ?? '').toUpperCase()}',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0369A1)),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'No. Resi: ${order.trackingNumber}',
+                          style: const TextStyle(fontSize: 12, color: Color(0xFF0C4A6E)),
+                        ),
+                        if (order.shippingStatus != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            'Status Ekspedisi: ${order.shippingStatus!.toUpperCase()}',
+                            style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
+                  ),
+                  IconButton(
+                    tooltip: 'Salin Resi',
+                    icon: const Icon(Icons.copy_rounded, size: 18, color: Color(0xFF0369A1)),
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: order.trackingNumber!));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Nomor resi disalin ke clipboard.'),
+                          duration: Duration(seconds: 2),
+                        ),
+                      );
+                    },
+                  ),
                 ],
               ),
             ),
           ],
 
-          if (order.isNationalCourier && (order.status == 'SHIPPED' || order.status == 'DELIVERED')) ...[
+          if (order.isNationalCourier &&
+              (order.status == 'PAID' ||
+                  order.status == 'SHIPPED' ||
+                  order.status == 'DELIVERED' ||
+                  order.status == 'COMPLETED')) ...[
             const SizedBox(height: 10),
             Row(
               children: [
@@ -342,7 +385,7 @@ class _ShopOrdersPageState extends ConsumerState<ShopOrdersPage>
                   child: OutlinedButton.icon(
                     icon: const Icon(Icons.local_shipping_outlined, size: 16),
                     label: const Text('Lacak Paket', style: TextStyle(fontSize: 12)),
-                    onPressed: () => _showTrackingDialog(order),
+                    onPressed: () => _showTrackingBottomSheet(order, isBuyer: true),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: const Color(0xFF0369A1),
                       side: const BorderSide(color: Color(0xFF0369A1)),
@@ -350,32 +393,22 @@ class _ShopOrdersPageState extends ConsumerState<ShopOrdersPage>
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    icon: const Icon(Icons.check_circle_outline, size: 16),
-                    label: const Text('Pesanan Diterima', style: TextStyle(fontSize: 12)),
-                    onPressed: () async {
-                      final messenger = ScaffoldMessenger.of(context);
-                      final ok = await ref.read(shopOrdersProvider.notifier).confirmDelivery(order.id);
-                      if (mounted) {
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: Text(ok
-                                ? 'Pesanan dikonfirmasi selesai. Dana telah dicairkan ke penjual.'
-                                : (ref.read(shopOrdersProvider).errorMessage ?? 'Gagal mengonfirmasi pesanan.')),
-                            backgroundColor: ok ? Colors.green : Colors.red,
-                          ),
-                        );
-                      }
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF2E7D32),
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                if (order.status == 'SHIPPED' || order.status == 'DELIVERED') ...[
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      icon: const Icon(Icons.check_circle_outline, size: 16),
+                      label: const Text('Pesanan Diterima', style: TextStyle(fontSize: 12)),
+                      onPressed: () => _confirmDeliveryAction(order),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF2E7D32),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
                     ),
                   ),
-                ),
+                ],
               ],
             ),
           ],
@@ -441,6 +474,10 @@ class _ShopOrdersPageState extends ConsumerState<ShopOrdersPage>
               _buildStatusBadge(order.status),
             ],
           ),
+          if (order.status != 'CANCELLED') ...[
+            const SizedBox(height: 12),
+            _buildMiniStepper(order),
+          ],
           const SizedBox(height: 12),
           const Divider(height: 1),
           const SizedBox(height: 12),
@@ -556,7 +593,7 @@ class _ShopOrdersPageState extends ConsumerState<ShopOrdersPage>
                   ),
                 ),
                 TextButton(
-                  onPressed: () => _showTrackingDialog(order),
+                  onPressed: () => _showTrackingBottomSheet(order, isBuyer: false),
                   child: const Text('Lacak', style: TextStyle(fontSize: 12)),
                 ),
               ],
@@ -673,70 +710,509 @@ class _ShopOrdersPageState extends ConsumerState<ShopOrdersPage>
     );
   }
 
-  void _showTrackingDialog(ShopOrderModel order) async {
-    showDialog(
-      context: context,
-      builder: (dialogCtx) => FutureBuilder<Map<String, dynamic>>(
-        future: ref.read(shopRemoteDatasourceProvider).getOrderTracking(order.id),
-        builder: (ctx, snapshot) {
-          final data = snapshot.data;
-          final history = (data?['shipping_history'] as List?) ?? order.shippingHistory;
-          final trackingNum = data?['tracking_number']?.toString() ?? order.trackingNumber ?? '-';
-          final courier = '${(data?['courier_code'] ?? order.courierCode ?? '').toString().toUpperCase()} ${(data?['courier_service'] ?? order.courierService ?? '').toString().toUpperCase()}'.trim();
+  Future<void> _confirmDeliveryAction(ShopOrderModel order) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await ref.read(shopOrdersProvider.notifier).confirmDelivery(order.id);
+    if (mounted) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(ok
+              ? 'Pesanan dikonfirmasi selesai. Dana telah dicairkan ke penjual.'
+              : (ref.read(shopOrdersProvider).errorMessage ?? 'Gagal mengonfirmasi pesanan.')),
+          backgroundColor: ok ? Colors.green : Colors.red,
+        ),
+      );
+    }
+  }
 
-          return AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            title: const Text('Pelacakan Pengiriman', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            content: SizedBox(
-              width: double.maxFinite,
-              child: snapshot.connectionState == ConnectionState.waiting
-                  ? const SizedBox(height: 80, child: Center(child: CircularProgressIndicator()))
-                  : SingleChildScrollView(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildMiniStepper(ShopOrderModel order) {
+    final steps = order.isNationalCourier
+        ? const ['Dibayar', 'Diproses', 'Dikirim', 'Sampai']
+        : const ['Dibayar', 'Siap Ambil', 'Serah Terima', 'Selesai'];
+
+    int activeStep;
+    switch (order.status) {
+      case 'PENDING_PAYMENT':
+        activeStep = -1;
+        break;
+      case 'PAID':
+        activeStep = 1;
+        break;
+      case 'READY_FOR_PICKUP':
+        activeStep = 1;
+        break;
+      case 'SHIPPED':
+        activeStep = 2;
+        break;
+      case 'DELIVERED':
+        activeStep = 3;
+        break;
+      case 'COMPLETED':
+        activeStep = 3;
+        break;
+      default:
+        activeStep = 0;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Row(
+        children: List.generate(steps.length, (index) {
+          final isDone = activeStep >= index;
+          final isCurrent = activeStep == index;
+          final isLast = index == steps.length - 1;
+
+          return Expanded(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
                         children: [
-                          Text('Ekspedisi: $courier', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                          const SizedBox(height: 4),
-                          Text('No. Resi: $trackingNum', style: const TextStyle(fontSize: 13, color: Color(0xFF0369A1))),
-                          const Divider(height: 20),
-                          if (history.isEmpty)
-                            const Text('Belum ada riwayat pembaruan dari ekspedisi.', style: TextStyle(fontSize: 12, color: Colors.grey))
-                          else
-                            ...history.reversed.map((item) {
-                              final map = item is Map ? item : {};
-                              return Padding(
-                                padding: const EdgeInsets.only(bottom: 10),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      (map['status'] ?? '-').toString().toUpperCase(),
-                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
-                                    ),
-                                    Text(
-                                      (map['note'] ?? '').toString(),
-                                      style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
-                                    ),
-                                    if (map['updated_at'] != null)
-                                      Text(
-                                        map['updated_at'].toString(),
-                                        style: const TextStyle(fontSize: 10, color: Color(0xFF94A3B8)),
-                                      ),
-                                  ],
-                                ),
-                              );
-                            }),
+                          if (index > 0)
+                            Expanded(
+                              child: Container(
+                                height: 2,
+                                color: isDone ? const Color(0xFFFA6978) : const Color(0xFFE2E8F0),
+                              ),
+                            ),
+                          Container(
+                            width: 16,
+                            height: 16,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: isDone ? const Color(0xFFFA6978) : Colors.white,
+                              border: Border.all(
+                                color: isDone ? const Color(0xFFFA6978) : const Color(0xFFCBD5E1),
+                                width: isCurrent ? 2 : 1.5,
+                              ),
+                            ),
+                            child: isDone
+                                ? const Icon(Icons.check, size: 10, color: Colors.white)
+                                : null,
+                          ),
+                          if (!isLast)
+                            Expanded(
+                              child: Container(
+                                height: 2,
+                                color: activeStep > index
+                                    ? const Color(0xFFFA6978)
+                                    : const Color(0xFFE2E8F0),
+                              ),
+                            ),
                         ],
                       ),
-                    ),
+                      const SizedBox(height: 5),
+                      Text(
+                        steps[index],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: isCurrent ? FontWeight.bold : FontWeight.w500,
+                          color: isDone ? const Color(0xFF1E293B) : const Color(0xFF94A3B8),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogCtx),
-                child: const Text('Tutup'),
+          );
+        }),
+      ),
+    );
+  }
+
+  void _showTrackingBottomSheet(ShopOrderModel order, {required bool isBuyer}) {
+    Future<Map<String, dynamic>> trackingFuture =
+        ref.read(shopRemoteDatasourceProvider).getOrderTracking(order.id);
+    bool isRefreshing = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          return SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(ctx).size.height * 0.82,
               ),
-            ],
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE2E8F0),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Lacak Pengiriman',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF1E293B),
+                          ),
+                        ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            TextButton.icon(
+                              onPressed: isRefreshing
+                                  ? null
+                                  : () {
+                                      setSheetState(() {
+                                        isRefreshing = true;
+                                        trackingFuture = ref
+                                            .read(shopRemoteDatasourceProvider)
+                                            .getOrderTracking(order.id, force: true)
+                                            .whenComplete(() {
+                                          if (ctx.mounted) {
+                                            setSheetState(() => isRefreshing = false);
+                                          }
+                                        });
+                                      });
+                                    },
+                              icon: isRefreshing
+                                  ? const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                    )
+                                  : const Icon(Icons.refresh, size: 16),
+                              label: const Text('Perbarui', style: TextStyle(fontSize: 12)),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.close, size: 20, color: Color(0xFF64748B)),
+                              onPressed: () => Navigator.pop(sheetCtx),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const Divider(height: 16),
+                    Flexible(
+                      child: FutureBuilder<Map<String, dynamic>>(
+                        future: trackingFuture,
+                        builder: (fbCtx, snapshot) {
+                          if (snapshot.connectionState == ConnectionState.waiting &&
+                              !snapshot.hasData) {
+                            return const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 40),
+                              child: Center(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    CircularProgressIndicator(color: Color(0xFFFA6978)),
+                                    SizedBox(height: 12),
+                                    Text(
+                                      'Mengambil status pengiriman dari ekspedisi...',
+                                      style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }
+
+                          final data = snapshot.data;
+                          final history =
+                              (data?['shipping_history'] as List?) ?? order.shippingHistory;
+                          final trackingNum =
+                              data?['tracking_number']?.toString() ?? order.trackingNumber;
+                          final courier =
+                              '${(data?['courier_code'] ?? order.courierCode ?? '').toString().toUpperCase()} ${(data?['courier_service'] ?? order.courierService ?? '').toString().toUpperCase()}'
+                                  .trim();
+                          final shippingStatus =
+                              (data?['shipping_status'] ?? order.shippingStatus ?? 'MENUNGGU PICKUP')
+                                  .toString()
+                                  .toUpperCase();
+                          final lastSynced = data?['last_synced_at']?.toString();
+                          final reversedHistory = history.reversed.toList();
+
+                          return SingleChildScrollView(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                // Courier & Resi Header Card
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF8FAFC),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Text(
+                                            courier.isNotEmpty ? courier : 'Kurir Nasional',
+                                            style: const TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.bold,
+                                              color: Color(0xFF1E293B),
+                                            ),
+                                          ),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 8, vertical: 3),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFE0F2FE),
+                                              borderRadius: BorderRadius.circular(6),
+                                            ),
+                                            child: Text(
+                                              shippingStatus,
+                                              style: const TextStyle(
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.bold,
+                                                color: Color(0xFF0369A1),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              trackingNum != null && trackingNum.isNotEmpty
+                                                  ? 'No. Resi: $trackingNum'
+                                                  : 'No. Resi belum diterbitkan penjual',
+                                              style: const TextStyle(
+                                                fontSize: 12.5,
+                                                color: Color(0xFF0369A1),
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                          if (trackingNum != null && trackingNum.isNotEmpty)
+                                            InkWell(
+                                              onTap: () {
+                                                Clipboard.setData(ClipboardData(text: trackingNum));
+                                                ScaffoldMessenger.of(context).showSnackBar(
+                                                  const SnackBar(
+                                                    content: Text('Nomor resi disalin ke clipboard.'),
+                                                    duration: Duration(seconds: 2),
+                                                  ),
+                                                );
+                                              },
+                                              borderRadius: BorderRadius.circular(6),
+                                              child: Container(
+                                                padding: const EdgeInsets.symmetric(
+                                                    horizontal: 8, vertical: 4),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.white,
+                                                  borderRadius: BorderRadius.circular(6),
+                                                  border: Border.all(color: const Color(0xFFCBD5E1)),
+                                                ),
+                                                child: const Row(
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    Icon(Icons.copy_rounded,
+                                                        size: 13, color: Color(0xFF334155)),
+                                                    SizedBox(width: 4),
+                                                    Text(
+                                                      'Salin',
+                                                      style: TextStyle(
+                                                        fontSize: 11,
+                                                        fontWeight: FontWeight.w600,
+                                                        color: Color(0xFF334155),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                      if (lastSynced != null) ...[
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          'Sinkron terakhir: $lastSynced',
+                                          style: const TextStyle(
+                                            fontSize: 10.5,
+                                            color: Color(0xFF94A3B8),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                const Text(
+                                  'Riwayat Perjalanan Paket',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF1E293B),
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                if (reversedHistory.isEmpty)
+                                  Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(14),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF8FAFC),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      order.status == 'PAID'
+                                          ? 'Pembayaran sudah diterima. Menunggu penjual memproses pesanan dan meminta penjemputan kurir.'
+                                          : 'Belum ada pembaruan lokasi terbaru dari pihak ekspedisi. Coba tekan Perbarui beberapa saat lagi.',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: Color(0xFF64748B),
+                                        height: 1.45,
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  ...List.generate(reversedHistory.length, (idx) {
+                                    final item = reversedHistory[idx];
+                                    final map = item is Map ? item : {};
+                                    final isFirst = idx == 0;
+                                    final isLast = idx == reversedHistory.length - 1;
+
+                                    return IntrinsicHeight(
+                                      child: Row(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          SizedBox(
+                                            width: 22,
+                                            child: Column(
+                                              children: [
+                                                Container(
+                                                  width: 10,
+                                                  height: 10,
+                                                  margin: const EdgeInsets.only(top: 4),
+                                                  decoration: BoxDecoration(
+                                                    shape: BoxShape.circle,
+                                                    color: isFirst
+                                                        ? const Color(0xFFFA6978)
+                                                        : const Color(0xFFCBD5E1),
+                                                  ),
+                                                ),
+                                                if (!isLast)
+                                                  Expanded(
+                                                    child: Container(
+                                                      width: 1.5,
+                                                      color: const Color(0xFFE2E8F0),
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Padding(
+                                              padding: const EdgeInsets.only(bottom: 14),
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    (map['status'] ?? '-').toString().toUpperCase(),
+                                                    style: TextStyle(
+                                                      fontSize: 12,
+                                                      fontWeight: FontWeight.bold,
+                                                      color: isFirst
+                                                          ? const Color(0xFFFA6978)
+                                                          : const Color(0xFF334155),
+                                                    ),
+                                                  ),
+                                                  if ((map['note'] ?? '').toString().isNotEmpty) ...[
+                                                    const SizedBox(height: 2),
+                                                    Text(
+                                                      map['note'].toString(),
+                                                      style: const TextStyle(
+                                                        fontSize: 12,
+                                                        color: Color(0xFF475569),
+                                                        height: 1.35,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                  if (map['updated_at'] != null) ...[
+                                                    const SizedBox(height: 3),
+                                                    Text(
+                                                      map['updated_at'].toString(),
+                                                      style: const TextStyle(
+                                                        fontSize: 10.5,
+                                                        color: Color(0xFF94A3B8),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  }),
+                                if (isBuyer &&
+                                    (order.status == 'SHIPPED' || order.status == 'DELIVERED')) ...[
+                                  const SizedBox(height: 8),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: ElevatedButton.icon(
+                                      icon: const Icon(Icons.check_circle_outline, size: 18),
+                                      label: const Text('Konfirmasi Paket Diterima'),
+                                      onPressed: () async {
+                                        Navigator.pop(sheetCtx);
+                                        await _confirmDeliveryAction(order);
+                                      },
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: const Color(0xFF2E7D32),
+                                        foregroundColor: Colors.white,
+                                        elevation: 0,
+                                        padding: const EdgeInsets.symmetric(vertical: 12),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(10),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           );
         },
       ),
