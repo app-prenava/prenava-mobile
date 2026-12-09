@@ -79,7 +79,9 @@ class _ShopCheckoutPageState extends ConsumerState<ShopCheckoutPage> {
 
     final methods = widget.product.shippingMethods.toUpperCase();
     _supportsCod = methods.contains('COD') || methods.isEmpty;
-    _supportsNational = methods.contains('NATIONAL_COURIER') || methods.isEmpty;
+    // Pastikan opsi Kurir Nasional selalu tersedia pada mini e-commerce nasional
+    // termasuk untuk produk lama yang kolom shipping_methods-nya masih default COD.
+    _supportsNational = true;
     _shippingMode = _supportsCod ? 'COD_PMB' : 'NATIONAL_COURIER';
 
     final user = ref.read(authNotifierProvider).user;
