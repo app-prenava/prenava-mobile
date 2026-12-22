@@ -57,7 +57,7 @@ class _BannerCarouselState extends ConsumerState<BannerCarousel> {
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 16),
           child: Text(
-            'Promo Menarik',
+            'Info & Promo Menarik',
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.bold,
@@ -122,13 +122,31 @@ class _BannerCarouselState extends ConsumerState<BannerCarousel> {
                           },
                           errorBuilder: (context, error, stackTrace) {
                             return Container(
-                              color: const Color(0xFFFFE8EC),
-                              child: const Center(
-                                child: Icon(
-                                  Icons.image_not_supported,
-                                  color: Color(0xFFFA6978),
-                                  size: 48,
+                              padding: const EdgeInsets.all(16),
+                              decoration: const BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [Color(0xFFFA6978), Color(0xFFE04D66)],
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
                                 ),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Icon(Icons.campaign_rounded, color: Colors.white, size: 28),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    banner.name ?? 'Info Prenava',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
                               ),
                             );
                           },

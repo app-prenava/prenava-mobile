@@ -28,6 +28,9 @@ import '../../../screening/presentation/providers/screening_providers.dart';
 import '../widgets/meal_plan_home_widget.dart';
 import '../../../../core/widgets/ios_pwa_guide_banner.dart';
 import '../widgets/recommended_features_section.dart';
+import '../providers/banner_providers.dart';
+import '../../../tips/domain/entities/pregnancy_tip.dart';
+import '../../../tips/presentation/providers/tips_providers.dart';
 
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
@@ -114,9 +117,18 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
     debugPrint('[HOME] Auto-refresh triggered');
     ref.invalidate(popularPostsProvider);
     ref.invalidate(dailyProgressProvider);
+    ref.invalidate(tipsProvider(TipsParams()));
+    ref.read(bannerNotifierProvider.notifier).refreshBanners();
     ref.read(profileNotifierProvider.notifier).loadProfile();
     ref.read(screeningNotifierProvider.notifier).loadLatest();
     // Wallet uses Notifier, rebuild it
+    ref.invalidate(walletProvider);
+  }
+
+  Future<void> _pushAndRefresh(String route) async {
+    await context.push(route);
+    if (!mounted) return;
+    ref.invalidate(dailyProgressProvider);
     ref.invalidate(walletProvider);
   }
 
@@ -325,6 +337,7 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
                                 onFeatureTap: _openRecommendedFeature,
                               ),
                             _buildPromoSection(),
+                            _buildArticlesSection(),
                             _buildPopularPostsSection(),
                           ],
                         ),
@@ -477,7 +490,7 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
           if (feature != null) {
             ref.read(featureTrackerProvider).track(feature);
           }
-          context.push(route);
+          await _pushAndRefresh(route);
         }
         return;
       }
@@ -485,7 +498,7 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
     if (feature != null) {
       ref.read(featureTrackerProvider).track(feature);
     }
-    context.push(route);
+    await _pushAndRefresh(route);
   }
 
   void _openRecommendedFeature(RecommendedFeatureModel feature) {
@@ -580,7 +593,7 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
         description: 'Scan piring makan untuk analisis kepatuhan gizi Isi Piringku & pencegahan anemia.',
         showcaseKey: _foodScannerKey,
         onTap: () {
-          context.push('/food-scanner');
+          _pushAndRefresh('/food-scanner');
         },
       ),
       'tips': _HomeMenuEntry(
@@ -591,7 +604,7 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
         showcaseKey: _tipsKey,
         onTap: () {
           ref.read(featureTrackerProvider).track(AppFeature.tips);
-          context.push('/tips');
+          _pushAndRefresh('/tips');
         },
       ),
       'maternal_rag': _HomeMenuEntry(
@@ -600,7 +613,7 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
         icon: Icons.support_agent_rounded,
         description: 'Konsultasi suara & teks dengan panduan Buku KIA Kemenkes.',
         onTap: () {
-          context.push('/maternal-rag');
+          _pushAndRefresh('/maternal-rag');
         },
       ),
       'recipes': _HomeMenuEntry(
@@ -894,6 +907,170 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
 
   Widget _buildPromoSection() {
     return const BannerCarousel();
+  }
+
+  Widget _buildArticlesSection() {
+    final tipsAsync = ref.watch(tipsProvider(TipsParams()));
+
+    return Container(
+      color: Colors.white,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 16, left: 16, right: 16),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Artikel & Tips Kehamilan',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF424242),
+                  ),
+                ),
+                GestureDetector(
+                  onTap: () {
+                    ref.read(featureTrackerProvider).track(AppFeature.tips);
+                    _pushAndRefresh('/tips');
+                  },
+                  child: const Text(
+                    'Lihat Semua',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFFFA6978),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          tipsAsync.when(
+            loading: () => const SizedBox(
+              height: 156,
+              child: Center(
+                child: CircularProgressIndicator(color: Color(0xFFFA6978)),
+              ),
+            ),
+            error: (_, __) => const SizedBox.shrink(),
+            data: (tips) {
+              if (tips.isEmpty) {
+                return const SizedBox.shrink();
+              }
+              final displayTips = tips.take(6).toList();
+              return SizedBox(
+                height: 162,
+                child: ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: displayTips.length,
+                  itemBuilder: (context, index) {
+                    return _buildArticleTipCard(displayTips[index]);
+                  },
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildArticleTipCard(PregnancyTip tip) {
+    final categoryName = tip.category?.name ?? 'Edukasi Ibu';
+    return GestureDetector(
+      onTap: () {
+        ref.read(featureTrackerProvider).track(AppFeature.tips);
+        _pushAndRefresh('/tips/${tip.id}');
+      },
+      child: Container(
+        width: 248,
+        margin: const EdgeInsets.only(right: 12),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFFBFB),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFFCE4EC)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.04),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFE8EC),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                categoryName,
+                style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFFFA6978),
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              tip.judul,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF2D2D2D),
+                height: 1.3,
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 6),
+            Expanded(
+              child: Text(
+                tip.konten,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: Color(0xFF666666),
+                  height: 1.35,
+                ),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Row(
+              children: [
+                Text(
+                  'Baca artikel',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFFFA6978),
+                  ),
+                ),
+                SizedBox(width: 4),
+                Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 13,
+                  color: Color(0xFFFA6978),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _buildPopularPostsSection() {

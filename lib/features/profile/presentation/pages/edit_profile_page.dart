@@ -257,12 +257,12 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
       if (pickedFile != null) {
         final bytes = await pickedFile.readAsBytes();
 
-        // Check file size (max 500KB)
-        if (bytes.lengthInBytes > 500 * 1024) {
+        // Check file size (max 2MB)
+        if (bytes.lengthInBytes > 2 * 1024 * 1024) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
-                content: Text('Ukuran file maksimal 500KB'),
+                content: Text('Ukuran file maksimal 2MB'),
                 backgroundColor: Colors.red,
               ),
             );

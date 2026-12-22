@@ -119,27 +119,32 @@ class ProfileNotifier extends Notifier<ProfileState> {
       final repository = ref.read(profileRepositoryProvider);
       Profile updatedProfile;
 
-      // Try CREATE first (POST)
-      try {
-        updatedProfile = await repository.createProfile(data, photoPath: photoPath);
-      } catch (createError) {
-        final errorMsg = createError.toString();
-        
-        // If profile already exists (405 or 409), try UPDATE
-        if (errorMsg.contains('405') || 
-            errorMsg.contains('409') || 
-            errorMsg.contains('Method Not Allowed') ||
-            errorMsg.contains('sudah ada')) {
-          // Profile exists, use UPDATE instead
-          updatedProfile = await repository.updateProfile(data, photoPath: photoPath);
-        } else {
-          rethrow;
+      if (state.hasProfile) {
+        updatedProfile = await repository.updateProfile(data, photoPath: photoPath);
+      } else {
+        // Try CREATE first (POST), fallback to UPDATE on 409
+        try {
+          updatedProfile = await repository.createProfile(data, photoPath: photoPath);
+        } catch (createError) {
+          final errorMsg = createError.toString();
+
+          if (errorMsg.contains('405') ||
+              errorMsg.contains('409') ||
+              errorMsg.contains('Method Not Allowed') ||
+              errorMsg.contains('sudah ada')) {
+            updatedProfile = await repository.updateProfile(data, photoPath: photoPath);
+          } else {
+            rethrow;
+          }
         }
       }
 
+      // Refresh profile from server to guarantee latest normalized photoUrl
+      final freshProfile = await repository.getProfile() ?? updatedProfile;
+
       state = ProfileState(
         isLoading: false,
-        profile: updatedProfile,
+        profile: freshProfile,
         hasProfile: true,
         successMessage: 'Profil berhasil disimpan',
       );

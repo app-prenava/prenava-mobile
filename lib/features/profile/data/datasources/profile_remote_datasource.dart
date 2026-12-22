@@ -62,9 +62,14 @@ class ProfileRemoteDatasource {
 
       if (response.statusCode == 201 || response.statusCode == 200) {
         final responseData = response.data as Map<String, dynamic>;
-        if (responseData.containsKey('profile')) {
+        if (responseData['profile'] is Map<String, dynamic>) {
           return ProfileModel.fromJson(responseData['profile'] as Map<String, dynamic>);
         }
+        if (responseData['data'] is Map<String, dynamic>) {
+          return ProfileModel.fromJson(responseData['data'] as Map<String, dynamic>);
+        }
+        final refreshed = await getProfile();
+        if (refreshed != null) return refreshed;
         return ProfileModel.fromJson(responseData);
       }
 
@@ -113,9 +118,14 @@ class ProfileRemoteDatasource {
 
       if (response.statusCode == 200) {
         final responseData = response.data as Map<String, dynamic>;
-        if (responseData.containsKey('profile')) {
+        if (responseData['profile'] is Map<String, dynamic>) {
           return ProfileModel.fromJson(responseData['profile'] as Map<String, dynamic>);
         }
+        if (responseData['data'] is Map<String, dynamic>) {
+          return ProfileModel.fromJson(responseData['data'] as Map<String, dynamic>);
+        }
+        final refreshed = await getProfile();
+        if (refreshed != null) return refreshed;
         return ProfileModel.fromJson(responseData);
       }
 
