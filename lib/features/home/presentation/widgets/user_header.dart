@@ -57,9 +57,10 @@ class UserHeader extends StatelessWidget {
                 ],
               ),
               child: ClipOval(
-                child: avatarUrl != null
+                child: (avatarUrl != null && avatarUrl!.isNotEmpty)
                     ? Image.network(
                         avatarUrl!,
+                        key: ValueKey(avatarUrl!),
                         width: 40,
                         height: 40,
                         fit: BoxFit.cover,

@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import '../../domain/entities/profile.dart';
 import '../../domain/repositories/profile_repository.dart';
 import '../datasources/profile_remote_datasource.dart';
@@ -21,9 +22,16 @@ class ProfileRepositoryImpl implements ProfileRepository {
   Future<Profile> createProfile(
     Map<String, dynamic> data, {
     String? photoPath,
+    Uint8List? photoBytes,
+    String? photoName,
   }) async {
     try {
-      return await _remoteDatasource.createProfile(data, photoPath: photoPath);
+      return await _remoteDatasource.createProfile(
+        data,
+        photoPath: photoPath,
+        photoBytes: photoBytes,
+        photoName: photoName,
+      );
     } catch (e) {
       rethrow;
     }
@@ -33,9 +41,16 @@ class ProfileRepositoryImpl implements ProfileRepository {
   Future<Profile> updateProfile(
     Map<String, dynamic> data, {
     String? photoPath,
+    Uint8List? photoBytes,
+    String? photoName,
   }) async {
     try {
-      return await _remoteDatasource.updateProfile(data, photoPath: photoPath);
+      return await _remoteDatasource.updateProfile(
+        data,
+        photoPath: photoPath,
+        photoBytes: photoBytes,
+        photoName: photoName,
+      );
     } catch (e) {
       rethrow;
     }
@@ -50,4 +65,3 @@ class ProfileRepositoryImpl implements ProfileRepository {
     }
   }
 }
-

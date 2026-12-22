@@ -195,17 +195,27 @@ class AccountPage extends ConsumerWidget {
           padding: const EdgeInsets.all(16),
           child: Row(
             children: [
-              CircleAvatar(
-                radius: 32,
-                backgroundColor: const Color(0xFFFFF1F2),
-                backgroundImage: (profileState.profile?.photoUrl != null &&
-                        profileState.profile!.photoUrl!.isNotEmpty)
-                    ? NetworkImage(profileState.profile!.photoUrl!)
-                    : null,
-                child: (profileState.profile?.photoUrl == null ||
-                        profileState.profile!.photoUrl!.isEmpty)
-                    ? const Icon(Icons.person, size: 34, color: Color(0xFFFA6978))
-                    : null,
+              Container(
+                width: 64,
+                height: 64,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Color(0xFFFFF1F2),
+                ),
+                child: ClipOval(
+                  child: (profileState.profile?.photoUrl != null &&
+                          profileState.profile!.photoUrl!.isNotEmpty)
+                      ? Image.network(
+                          profileState.profile!.photoUrl!,
+                          key: ValueKey(profileState.profile!.photoUrl!),
+                          width: 64,
+                          height: 64,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              const Icon(Icons.person, size: 34, color: Color(0xFFFA6978)),
+                        )
+                      : const Icon(Icons.person, size: 34, color: Color(0xFFFA6978)),
+                ),
               ),
               const SizedBox(width: 16),
               Expanded(

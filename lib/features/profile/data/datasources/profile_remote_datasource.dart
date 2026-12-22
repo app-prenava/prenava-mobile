@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import '../../../../core/utils/cross_platform_upload.dart';
 import '../models/profile_model.dart';
@@ -27,37 +28,58 @@ class ProfileRemoteDatasource {
     }
   }
 
+  Future<MultipartFile> _buildPhotoMultipart({
+    String? photoPath,
+    Uint8List? photoBytes,
+    String? photoName,
+  }) async {
+    if (photoBytes != null && photoBytes.isNotEmpty) {
+      var name = (photoName ?? '').trim();
+      if (name.isEmpty && photoPath != null) {
+        name = photoPath.split('/').last.split('?').first;
+      }
+      if (name.isEmpty) name = 'profile_photo.jpg';
+      if (!name.contains('.')) name = '$name.jpg';
+      return MultipartFile.fromBytes(photoBytes, filename: name);
+    }
+    return createMultipartFileFromPath(photoPath!, filename: photoName);
+  }
+
   Future<ProfileModel> createProfile(
     Map<String, dynamic> data, {
     String? photoPath,
+    Uint8List? photoBytes,
+    String? photoName,
   }) async {
     try {
+      final hasPhoto = (photoBytes != null && photoBytes.isNotEmpty) ||
+          (photoPath != null && photoPath.isNotEmpty);
       dynamic requestData;
 
-      if (photoPath != null) {
-        // Multipart with photo - convert all values to string for FormData
+      if (hasPhoto) {
         final formFields = <String, dynamic>{};
         data.forEach((key, value) {
-          formFields[key] = value.toString();
+          if (value != null) {
+            formFields[key] = value.toString();
+          }
         });
-        
+
         requestData = FormData.fromMap({
           ...formFields,
-          'photo': await createMultipartFileFromPath(photoPath),
+          'photo': await _buildPhotoMultipart(
+            photoPath: photoPath,
+            photoBytes: photoBytes,
+            photoName: photoName,
+          ),
         });
       } else {
-        // JSON only - keep original types
         requestData = data;
       }
 
       final response = await _dio.post(
-        '/profile/create', // Backend endpoint: POST /api/profile/create
+        '/profile/create',
         data: requestData,
-        options: Options(
-          contentType: photoPath != null
-              ? 'multipart/form-data'
-              : 'application/json',
-        ),
+        options: hasPhoto ? null : Options(contentType: 'application/json'),
       );
 
       if (response.statusCode == 201 || response.statusCode == 200) {
@@ -86,34 +108,38 @@ class ProfileRemoteDatasource {
   Future<ProfileModel> updateProfile(
     Map<String, dynamic> data, {
     String? photoPath,
+    Uint8List? photoBytes,
+    String? photoName,
   }) async {
     try {
+      final hasPhoto = (photoBytes != null && photoBytes.isNotEmpty) ||
+          (photoPath != null && photoPath.isNotEmpty);
       dynamic requestData;
 
-      if (photoPath != null) {
-        // Multipart with photo - convert all values to string for FormData
+      if (hasPhoto) {
         final formFields = <String, dynamic>{};
         data.forEach((key, value) {
-          formFields[key] = value.toString();
+          if (value != null) {
+            formFields[key] = value.toString();
+          }
         });
-        
+
         requestData = FormData.fromMap({
           ...formFields,
-          'photo': await createMultipartFileFromPath(photoPath),
+          'photo': await _buildPhotoMultipart(
+            photoPath: photoPath,
+            photoBytes: photoBytes,
+            photoName: photoName,
+          ),
         });
       } else {
-        // JSON only - keep original types
         requestData = data;
       }
 
-      final response = await _dio.post( // Changed from PUT to POST
-        '/profile/update', // Backend endpoint: POST /api/profile/update
+      final response = await _dio.post(
+        '/profile/update',
         data: requestData,
-        options: Options(
-          contentType: photoPath != null
-              ? 'multipart/form-data'
-              : 'application/json',
-        ),
+        options: hasPhoto ? null : Options(contentType: 'application/json'),
       );
 
       if (response.statusCode == 200) {

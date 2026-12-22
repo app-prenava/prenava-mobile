@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/dio_client.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
@@ -112,6 +113,8 @@ class ProfileNotifier extends Notifier<ProfileState> {
   Future<bool> saveProfile(
     Map<String, dynamic> data, {
     String? photoPath,
+    Uint8List? photoBytes,
+    String? photoName,
   }) async {
     state = state.copyWith(isLoading: true, clearError: true, clearSuccess: true);
 
@@ -120,11 +123,21 @@ class ProfileNotifier extends Notifier<ProfileState> {
       Profile updatedProfile;
 
       if (state.hasProfile) {
-        updatedProfile = await repository.updateProfile(data, photoPath: photoPath);
+        updatedProfile = await repository.updateProfile(
+          data,
+          photoPath: photoPath,
+          photoBytes: photoBytes,
+          photoName: photoName,
+        );
       } else {
         // Try CREATE first (POST), fallback to UPDATE on 409
         try {
-          updatedProfile = await repository.createProfile(data, photoPath: photoPath);
+          updatedProfile = await repository.createProfile(
+            data,
+            photoPath: photoPath,
+            photoBytes: photoBytes,
+            photoName: photoName,
+          );
         } catch (createError) {
           final errorMsg = createError.toString();
 
@@ -132,7 +145,12 @@ class ProfileNotifier extends Notifier<ProfileState> {
               errorMsg.contains('409') ||
               errorMsg.contains('Method Not Allowed') ||
               errorMsg.contains('sudah ada')) {
-            updatedProfile = await repository.updateProfile(data, photoPath: photoPath);
+            updatedProfile = await repository.updateProfile(
+              data,
+              photoPath: photoPath,
+              photoBytes: photoBytes,
+              photoName: photoName,
+            );
           } else {
             rethrow;
           }

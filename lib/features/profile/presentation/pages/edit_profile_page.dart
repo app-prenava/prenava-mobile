@@ -40,6 +40,7 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
   File? _selectedImage;
   Uint8List? _selectedImageBytes;
   String? _selectedImagePath;
+  String? _selectedImageName;
   DateTime? _selectedDate;
 
   // Regional & GPS Selection
@@ -273,6 +274,7 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
         setState(() {
           _selectedImageBytes = bytes;
           _selectedImagePath = pickedFile.path;
+          _selectedImageName = pickedFile.name;
           if (!kIsWeb) {
             _selectedImage = File(pickedFile.path);
           }
@@ -407,6 +409,8 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
     final success = await ref.read(profileNotifierProvider.notifier).saveProfile(
           data,
           photoPath: _selectedImagePath,
+          photoBytes: _selectedImageBytes,
+          photoName: _selectedImageName,
         );
 
     if (mounted) {

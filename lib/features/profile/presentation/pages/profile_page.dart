@@ -166,19 +166,31 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
               ),
             ],
           ),
-          child: CircleAvatar(
-            radius: 58,
-            backgroundColor: const Color(0xFFB8E6F0),
-            backgroundImage: (photoUrl != null && photoUrl.isNotEmpty)
-                ? NetworkImage(photoUrl)
-                : null,
-            child: (photoUrl == null || photoUrl.isEmpty)
-                ? Icon(
-                    Icons.person,
-                    size: 60,
-                    color: Colors.grey[700],
+          child: ClipOval(
+            child: (photoUrl != null && photoUrl.isNotEmpty)
+                ? Image.network(
+                    photoUrl,
+                    key: ValueKey(photoUrl),
+                    width: 116,
+                    height: 116,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) => Container(
+                      color: const Color(0xFFB8E6F0),
+                      child: Icon(
+                        Icons.person,
+                        size: 60,
+                        color: Colors.grey[700],
+                      ),
+                    ),
                   )
-                : null,
+                : Container(
+                    color: const Color(0xFFB8E6F0),
+                    child: Icon(
+                      Icons.person,
+                      size: 60,
+                      color: Colors.grey[700],
+                    ),
+                  ),
           ),
         ),
         const SizedBox(height: 16),
